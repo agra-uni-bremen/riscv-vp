@@ -5,3 +5,13 @@ int sum(int end) {
 	}
 	return ans;
 }
+
+
+void cheri_wrapper(unsigned rs1, unsigned rs2, unsigned rd) {
+	asm volatile
+	(
+	"cheri %[z], %[x], %[y]\n\t"
+	: [z] "=r" (rd)
+	: [x] "r" (rs1), [y] "r" (rs2)
+	);
+}

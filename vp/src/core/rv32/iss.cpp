@@ -25,6 +25,15 @@ const char *regnames[] = {
     "s8  (x24)", "s9  (x25)", "s10 (x26)", "s11 (x27)", "t3  (x28)", "t4  (x29)", "t5  (x30)", "t6  (x31)",
 };
 
+/*spandan------------------------------------------------------------------------------------------------------*/
+const char *cherinames[] = {
+    "czero (x0)", "cra   (x1)", "csp   (x2)", "cgp   (x3)", "ctp   (x4)", "ct0   (x5)", "ct1   (x6)", "ct2   (x7)",
+    "cs0/fp(x8)", "cs1   (x9)", "ca0  (x10)", "ca1  (x11)", "ca2  (x12)", "ca3  (x13)", "ca4  (x14)", "ca5  (x15)",
+    "ca6  (x16)", "ca7  (x17)", "cs2  (x18)", "cs3  (x19)", "cs4  (x20)", "cs5  (x21)", "cs6  (x22)", "cs7  (x23)",
+    "cs8  (x24)", "cs9  (x25)", "cs10 (x26)", "cs11 (x27)", "ct3  (x28)", "ct4  (x29)", "ct5  (x30)", "ct6  (x31)",
+};
+/*spandan------------------------------------------------------------------------------------------------------*/
+
 int regcolors[] = {
 #if defined(COLOR_THEME_DARK)
     0,  1,  2,  3,  4,  5,  6,  52, 8,  9,  53, 54, 55, 56, 57, 58,
@@ -76,9 +85,12 @@ int32_t &RegFile::operator[](const uint32_t idx) {
 #endif
 
 void RegFile::show() {
+/*spandan-----------------------------------------*/
 	for (unsigned i = 0; i < NUM_REGS; ++i) {
-		printf(COLORFRMT " = %8x\n", COLORPRINT(regcolors[i], regnames[i]), regs[i]);
+		printf(COLORFRMT " = %8x\t" COLORFRMT " = %8x\n", \
+			COLORPRINT(regcolors[i], regnames[i]), regs[i], COLORPRINT(regcolors[i], cherinames[i]), cheri[i]);
 	}
+/*spandan-----------------------------------------*/
 }
 
 ISS::ISS(uint32_t hart_id, bool use_E_base_isa) : systemc_name("Core-" + std::to_string(hart_id)) {
@@ -208,6 +220,12 @@ void ISS::exec_step() {
 		case Opcode::SUB:
 			regs[instr.rd()] = regs[instr.rs1()] - regs[instr.rs2()];
 			break;
+
+/*spandan--------------------------------------------------------------------*/
+		case Opcode::CHERI:
+			regs[instr.rd()] = ( (regs.cheri[instr.rs1()] & 0xFFF00000) >> 20 );
+			break;
+/*spandan--------------------------------------------------------------------*/
 
 		case Opcode::SLL:
 			regs[instr.rd()] = regs[instr.rs1()] << regs.shamt(instr.rs2());

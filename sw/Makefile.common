@@ -28,11 +28,11 @@ $(EXECUTABLE): $(OBJECTS)
 	$(LD) $(CXXFLAGS) $(CFLAGS) -o $@ $(LDFLAGS) $^ $(LDLIBS)
 
 %.o: %.S
-	$(CC) $(CPPFLAGS) $(ASFLAGS) -c $<
+	$(CC) $(DEBUGFLAG) $(CPPFLAGS) $(ASFLAGS) -c $<
 %.o: %.c
-	$(CC) $(CPPFLAGS) $(CFLAGS) -c $<
+	$(CC) $(DEBUGFLAG) $(CPPFLAGS) $(CFLAGS) -c $<
 %.o: %.cpp
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $<
+	$(CXX) $(DEBUGFLAG) $(CPPFLAGS) $(CXXFLAGS) -c $<
 
 ########################################################################
 

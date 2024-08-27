@@ -228,6 +228,13 @@ enum Parts {
 	// reserved opcodes for custom instructions
 	OP_CUST1 = 0b0101011,
 	OP_CUST0 = 0b0001011,
+
+/*spandan-----------------------------------------*/	
+	//reserved opcodes for CHERI
+	OP_CHERI = 0b1011011,
+	F7_INSPECT = 0b1111111,
+	F3_INSPECT = 0b000,
+/*spandan-----------------------------------------*/
 };
 
 // each instruction is mapped by the decoder to the following mapping
@@ -420,6 +427,11 @@ enum Mapping {
 	MRET,
 	WFI,
 	SFENCE_VMA,
+
+/*spandan-----------------------------*/
+	//CHERI instructions
+	CHERI,
+/*spandan-----------------------------*/
 
 	NUMBER_OF_INSTRUCTIONS
 };

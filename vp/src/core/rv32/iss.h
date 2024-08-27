@@ -35,6 +35,8 @@ struct RegFile {
 
 	int32_t regs[NUM_REGS];
 
+	int32_t cheri[NUM_REGS]; //spandan
+
 	RegFile();
 
 	RegFile(const RegFile &other);

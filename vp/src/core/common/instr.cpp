@@ -341,6 +341,12 @@ constexpr uint32_t FCVT_D_LU_ENCODING = 0b11010010001100000000000001010011;
 constexpr uint32_t FMV_D_X_MASK = 0b11111111111100000111000001111111;
 constexpr uint32_t FMV_D_X_ENCODING = 0b11110010000000000000000001010011;
 
+/*spandan------------------------------------------------------------------*/
+//CHERI extension
+constexpr uint32_t CHERI_MASK = 0b00000000000000000000000001111111;
+constexpr uint32_t CHERI_ENCODING = 0b00000000000000000000000001011011;
+/*spandan------------------------------------------------------------------*/
+
 #define MATCH_AND_RETURN_INSTR2(instr, result)                     \
 	if (unlikely((data() & (instr##_MASK)) != (instr##_ENCODING))) \
 		return UNDEF;                                              \
@@ -719,6 +725,7 @@ Opcode::Type Opcode::getType(Opcode::Mapping mapping) {
 		case FCVT_D_L:
 		case FCVT_D_LU:
 		case FMV_D_X:
+		case CHERI: //spandan
 			return Type::R;
 		case JALR:
 		case LB:
@@ -858,6 +865,12 @@ struct InstructionFactory {
 	static T SUB(unsigned rd, unsigned rs1, unsigned rs2) {
 		return T(((rd & 0x1f) << 7) | ((rs1 & 0x1f) << 15) | ((rs2 & 0x1f) << 20) | 51 | (0 << 12) | (32 << 25));
 	}
+
+/*spandan---------------------------------------------------------------------------------------------------------*/
+	static T CHERI(unsigned rd, unsigned rs1, unsigned rs2) {
+		return T(((rd & 0x1f) << 7) | ((rs1 & 0x1f) << 15) | ((rs2 & 0x1f) << 20) | 91 | (0 << 12) | (127 << 25));
+	}
+/*spandan---------------------------------------------------------------------------------------------------------*/
 
 	static T LW(unsigned rd, unsigned rs1, int I_imm) {
 		return T(((I_imm & 4095) << 20) | ((rd & 0x1f) << 7) | ((rs1 & 0x1f) << 15) | 3 | (2 << 12));
@@ -1359,6 +1372,9 @@ Opcode::Mapping Instruction::decode_normal(Architecture arch) {
 	Instruction &instr = *this;
 
 	switch (instr.opcode()) {
+		case OP_CHERI:
+			MATCH_AND_RETURN_INSTR(CHERI);  //spandan
+
 		case OP_LUI:
 			MATCH_AND_RETURN_INSTR(LUI);
 
