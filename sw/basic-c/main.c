@@ -1,5 +1,6 @@
 int sum(int end);
-void cheri_wrapper(unsigned rs1, unsigned rs2, unsigned rd);
+void getcap_wrapper(unsigned rs1, unsigned rs2, unsigned rd);
+void seal_wrapper(unsigned rs1, unsigned rs2, unsigned rd);
 
 int x = 5;
 int y;
@@ -10,14 +11,15 @@ int main() {
 	int c = 0;
 	a = a + b + x + y;
 	a = sum(a);
-	//cheri_wrapper(a,0,b);
-	
+	getcap_wrapper(a,0,b);
+	seal_wrapper(a,b,c);
+	/*
 	asm volatile
         (
         "cheri %[z], %[x], %[y]\n\t"
         : [z] "=r" (b)
         : [x] "r" (a), [y] "r" (c)
         );
-	
+	*/
 	return a;
 }

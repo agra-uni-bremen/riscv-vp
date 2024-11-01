@@ -6,11 +6,19 @@ int sum(int end) {
 	return ans;
 }
 
-
-void cheri_wrapper(unsigned rs1, unsigned rs2, unsigned rd) {
+void getcap_wrapper(unsigned rs1, unsigned rs2, unsigned rd) {
 	asm volatile
 	(
-	"cheri %[z], %[x], %[y]\n\t"
+	"cgetcap %[z], %[x], %[y]\n\t"
+	: [z] "=r" (rd)
+	: [x] "r" (rs1), [y] "r" (rs2)
+	);
+}
+
+void seal_wrapper(unsigned rs1, unsigned rs2, unsigned rd) {
+	asm volatile
+	(
+	"cseal %[z], %[x], %[y]\n\t"
 	: [z] "=r" (rd)
 	: [x] "r" (rs1), [y] "r" (rs2)
 	);
