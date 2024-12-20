@@ -49,6 +49,8 @@ int regcolors[] = {
 
 RegFile::RegFile() {
 	memset(regs, 0, sizeof(regs));
+	memset(cheri, 0, sizeof(cheri)); //spandan
+	memset(&tags, 0, sizeof(uint32_t)); //spandan
 }
 
 RegFile::RegFile(const RegFile &other) {
@@ -1903,6 +1905,14 @@ void ISS::show() {
 	std::cout << "=[ core : " << csrs.mhartid.reg << " ]===========================" << std::endl;
 	std::cout << "simulation time: " << sc_core::sc_time_stamp() << std::endl;
 	regs.show();
-	std::cout << "pc = " << std::hex << pc << std::endl;
+	std::cout << "ddc = " << std::hex << pc << std::endl; //spandan
+/*spandan------------------------------------------------------*/
+	std::cout << "pcc = " << std::hex << pcc; 
+	std::cout << "\tcpcc = " << std::hex << cpcc << std::endl;
+	std::cout << "pre_ddc = " << std::hex << pre_ddc; 
+	std::cout << "\tcpre_ddc = " << std::hex << cpre_ddc << std::endl;
+	std::cout << "pre_pcc = " << std::hex << pre_pcc; 
+	std::cout << "\tcpre_pcc = " << std::hex << cpre_pcc << std::endl;
+/*spandan------------------------------------------------------*/
 	std::cout << "num-instr = " << std::dec << csrs.instret.reg << std::endl;
 }

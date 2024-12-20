@@ -37,6 +37,8 @@ struct RegFile {
 
 	int32_t cheri[NUM_REGS]; //spandan
 
+	int32_t tags; //spandan
+
 	RegFile();
 
 	RegFile(const RegFile &other);
@@ -163,6 +165,17 @@ struct ISS : public external_interrupt_target, public clint_interrupt_target, pu
 	FpRegs fp_regs;
 	uint32_t pc = 0;
 	uint32_t last_pc = 0;
+//spandan---------------------------------------------
+	uint32_t pcc = 0;
+	uint32_t cpcc = 0;
+	bool pcc_tag = false;
+	uint32_t pre_pcc = 0;
+	uint32_t cpre_pcc = (0b111010011111 << 20) | (0b1 << 15) | (0b1 << 14) | (0b1111 << 10) | 0b1;
+	bool pre_pcc_tag = true; 
+	uint32_t pre_ddc = 0;
+	uint32_t cpre_ddc = (0b101111111111 << 20) | (0b1 << 15) | (0b1 << 14) | (0b1111 << 10) | 0b1;
+	bool pre_ddc_tag = true;
+//spandan---------------------------------------------
 	bool trace = false;
 	bool shall_exit = false;
     bool ignore_wfi = false;
