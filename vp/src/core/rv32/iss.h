@@ -48,6 +48,9 @@
 #define CAP_PERM_BOT 20
 #define R_TOP 7
 #define R_BOT 5
+
+//CHERI conceptual constants
+#define MAX_CAP_ADDR 0xFF800000  //Max value of top in 32 bits, max allocable address is 1 less
 /*spandan--------------------------------------------------------------------*/
 
 namespace rv32 {
