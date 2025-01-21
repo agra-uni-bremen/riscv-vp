@@ -2,6 +2,9 @@
 
 #include <stdint.h>
 
+#define BYTES_PER_TAG 8
+#define TAG_BITS_PER_ROOT 128
+
 class MemoryDMI {
 	uint8_t *mem;
 	uint64_t start;
@@ -11,7 +14,7 @@ class MemoryDMI {
 
 /*spandan-------------------------------------------------------------------------------------------*/
 	MemoryDMI(uint8_t *mem, uint64_t start, uint64_t size) : mem(mem), start(start), size(size), end(start + size), \
-	offset( (size/(8*8) + size/(8*8*128)) ) {}
+	offset( (size/(8*BYTES_PER_TAG) + size/(8*BYTES_PER_TAG*TAG_BITS_PER_ROOT)) ) {}
 /*spandan-------------------------------------------------------------------------------------------*/
 
    public:

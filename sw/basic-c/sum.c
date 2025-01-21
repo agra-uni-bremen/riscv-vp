@@ -6,6 +6,7 @@ int sum(int end) {
 	return ans;
 }
 
+/*
 void getcap_wrapper(unsigned rs1, unsigned rs2, unsigned rd) {
 	asm volatile
 	(
@@ -23,3 +24,4 @@ void seal_wrapper(unsigned rs1, unsigned rs2, unsigned rd) {
 	: [x] "r" (rs1), [y] "r" (rs2)
 	);
 }
+*/

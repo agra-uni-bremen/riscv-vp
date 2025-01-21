@@ -28,6 +28,28 @@
 #include <tlm_utils/tlm_quantumkeeper.h>
 #include <systemc>
 
+/*spandan--------------------------------------------------------------------*/
+//CHERI capability structure
+#define CAP_TOP 31
+#define CAP_BOT 0
+#define CAP_BE_TOP 1
+#define CAP_BE_BOT 0
+#define CAP_B_TOP 7
+#define CAP_B_BOT 2
+#define CAP_TE_TOP 9
+#define CAP_TE_BOT 8
+#define CAP_T_TOP 13
+#define CAP_T_BOT 10
+#define CAP_L7 14
+#define CAP_IE 15
+#define CAP_OTYPE_TOP 19
+#define CAP_OTYPE_BOT 16
+#define CAP_PERM_TOP 31
+#define CAP_PERM_BOT 20
+#define R_TOP 7
+#define R_BOT 5
+/*spandan--------------------------------------------------------------------*/
+
 namespace rv32 {
 
 struct RegFile {
@@ -170,10 +192,10 @@ struct ISS : public external_interrupt_target, public clint_interrupt_target, pu
 	uint32_t cpcc = 0;
 	bool pcc_tag = false;
 	uint32_t pre_pcc = 0;
-	uint32_t cpre_pcc = (0b111010011111 << 20) | (0b1 << 15) | (0b1 << 14) | (0b1111 << 10) | 0b1;
+	uint32_t cpre_pcc = (0b111010011111 << CAP_PERM_BOT) | (0b1 << CAP_IE) | (0b1 << CAP_L7) | (0b1111 << CAP_T_BOT) | 0b1;
 	bool pre_pcc_tag = true; 
 	uint32_t pre_ddc = 0;
-	uint32_t cpre_ddc = (0b101111111111 << 20) | (0b1 << 15) | (0b1 << 14) | (0b1111 << 10) | 0b1;
+	uint32_t cpre_ddc = (0b101111111111 << CAP_PERM_BOT) | (0b1 << CAP_IE) | (0b1 << CAP_L7) | (0b1111 << CAP_T_BOT) | 0b1;
 	bool pre_ddc_tag = true;
 //spandan---------------------------------------------
 	bool trace = false;
@@ -231,6 +253,11 @@ struct ISS : public external_interrupt_target, public clint_interrupt_target, pu
     Architecture get_architecture(void) override {
         return RV32;
     }
+
+	/*spandan------------------------------------------------------------*/
+	//CHERI
+	uint32_t get_base(uint32_t addr, uint32_t caps);
+	/*spandan------------------------------------------------------------*/
 
     uint64_t get_progam_counter(void) override;
     void enable_debug(void) override;

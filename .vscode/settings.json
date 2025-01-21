@@ -1,6 +1,8 @@
 {
     "files.associations": {
         "*.tcc": "cpp",
-        "ostream": "cpp"
-    }
+        "ostream": "cpp",
+        "array": "cpp"
+    },
+    "cmake.sourceDirectory": "/home/spandan/SPANDAN/riscv-vp/vp"
 }

@@ -18,6 +18,7 @@ using namespace rv32;
 #define RS2 instr.rs2()
 #define RS3 instr.rs3()
 
+
 const char *regnames[] = {
     "zero (x0)", "ra   (x1)", "sp   (x2)", "gp   (x3)", "tp   (x4)", "t0   (x5)", "t1   (x6)", "t2   (x7)",
     "s0/fp(x8)", "s1   (x9)", "a0  (x10)", "a1  (x11)", "a2  (x12)", "a3  (x13)", "a4  (x14)", "a5  (x15)",
@@ -224,8 +225,16 @@ void ISS::exec_step() {
 			break;
 
 /*spandan--------------------------------------------------------------------*/
-		case Opcode::CHERI:
-			regs[instr.rd()] = ( (regs.cheri[instr.rs1()] & 0xFFF00000) >> 20 );
+		case Opcode::CGETPERM:
+			regs[instr.rd()] = BIT_SLICE(regs.cheri[instr.rs1()], CAP_PERM_TOP, CAP_PERM_BOT) | 0;
+			break;
+
+		case Opcode::CGETTYPE:
+			regs[instr.rd()] = BIT_SLICE(regs.cheri[instr.rs1()], CAP_OTYPE_TOP, CAP_OTYPE_BOT) | 0;
+			break;
+
+		case Opcode::CGETBASE:
+			regs[instr.rd()] = get_base(regs[instr.rs1()], regs.cheri[instr.rs1()]);
 			break;
 /*spandan--------------------------------------------------------------------*/
 
@@ -1477,6 +1486,45 @@ void ISS::write_register(unsigned idx, uint64_t value) {
 	// cast without bounds checks.
 	regs.write(idx, (uint32_t)value);
 }
+
+/*spandan------------------------------------------------------------------*/
+//CHERI
+uint32_t ISS::get_base(uint32_t addr, uint32_t caps) {
+	uint8_t B, E, Amid, R, Bupper;
+	int8_t cb;
+	uint32_t b;
+
+	if (caps & (1 << CAP_IE)) {
+		E = ((caps & (1 << CAP_L7)) << 4) | ((BIT_SLICE(caps, CAP_TE_TOP, CAP_TE_BOT)) << 2) | BIT_RANGE(caps, CAP_BE_TOP, CAP_BE_BOT);
+		B = BIT_RANGE(caps, CAP_B_TOP, CAP_B_BOT) | 0;
+	}
+	else {
+		E = 0;
+		B = BIT_RANGE(caps, CAP_B_TOP, CAP_BE_BOT);
+	}
+
+	Bupper = BIT_SLICE(B, R_TOP, R_BOT);
+	if (Bupper > 0) {
+		Amid = BIT_SLICE(addr, (E+CAP_B_TOP), E);
+		R = ((Bupper - 1) << 5) | 0;
+
+		if (Amid < R) {
+			if (B < R) cb = 0;
+			else cb = -1;
+		}
+		else {
+			if (B < R) cb = 1;
+			else cb = 0;
+		}
+	}
+	else {
+		cb = 0;
+	}
+
+	b = (( ((BIT_SLICE(addr, CAP_TOP, (CAP_B_TOP+1)) + cb) << (CAP_B_TOP+1)) | B ) << E) | 0;
+	return b;
+}
+/*spandan------------------------------------------------------------------*/
 
 uint64_t ISS::get_progam_counter(void) {
     return pc;

@@ -343,8 +343,12 @@ constexpr uint32_t FMV_D_X_ENCODING = 0b11110010000000000000000001010011;
 
 /*spandan------------------------------------------------------------------*/
 //CHERI extension
-constexpr uint32_t CHERI_MASK = 0b00000000000000000000000001111111;
-constexpr uint32_t CHERI_ENCODING = 0b00000000000000000000000001011011;
+constexpr uint32_t CGETPERM_MASK = 0xfff0707f;
+constexpr uint32_t CGETPERM_ENCODING = 0xfe00005b;
+constexpr uint32_t CGETTYPE_MASK = 0xfff0707f;
+constexpr uint32_t CGETTYPE_ENCODING = 0xfe10005b;
+constexpr uint32_t CGETBASE_MASK = 0xfff0707f;
+constexpr uint32_t CGETBASE_ENCODING = 0xfe20005b;
 /*spandan------------------------------------------------------------------*/
 
 #define MATCH_AND_RETURN_INSTR2(instr, result)                     \
@@ -618,6 +622,13 @@ std::array<const char *, Opcode::NUMBER_OF_INSTRUCTIONS> Opcode::mappingStr = {
     "MRET",
     "WFI",
     "SFENCE_VMA",
+
+/*spandan-----------------------------------------------------*/
+	// CHERI instructions
+	"CGETPERM",
+	"CGETTYPE",
+	"CGETBASE",
+/*spandan-----------------------------------------------------*/
 };
 
 Opcode::Type Opcode::getType(Opcode::Mapping mapping) {
@@ -725,7 +736,11 @@ Opcode::Type Opcode::getType(Opcode::Mapping mapping) {
 		case FCVT_D_L:
 		case FCVT_D_LU:
 		case FMV_D_X:
-		case CHERI: //spandan
+		/*spandan---------------------------------------------*/
+		case CGETPERM:
+		case CGETTYPE:
+		case CGETBASE:
+		/*spandan---------------------------------------------*/
 			return Type::R;
 		case JALR:
 		case LB:
@@ -867,8 +882,16 @@ struct InstructionFactory {
 	}
 
 /*spandan---------------------------------------------------------------------------------------------------------*/
-	static T CHERI(unsigned rd, unsigned rs1, unsigned rs2) {
-		return T(((rd & 0x1f) << 7) | ((rs1 & 0x1f) << 15) | ((rs2 & 0x1f) << 20) | 91 | (0 << 12) | (127 << 25));
+	static T CGETPERM(unsigned rd, unsigned cs1) {
+		return T(((rd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | ((0x0) << 20) | 91 | (0 << 12) | (127 << 25));
+	}
+
+	static T CGETTYPE(unsigned rd, unsigned cs1) {
+		return T(((rd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | ((0x1) << 20) | 91 | (0 << 12) | (127 << 25));
+	}
+
+	static T CGETBASE(unsigned rd, unsigned cs1) {
+		return T(((rd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | ((0x2) << 20) | 91 | (0 << 12) | (127 << 25));
 	}
 /*spandan---------------------------------------------------------------------------------------------------------*/
 
@@ -1372,8 +1395,27 @@ Opcode::Mapping Instruction::decode_normal(Architecture arch) {
 	Instruction &instr = *this;
 
 	switch (instr.opcode()) {
-		case OP_CHERI:
-			MATCH_AND_RETURN_INSTR(CHERI);  //spandan
+		/*spandan---------------------------------*/
+		case OP_CHERI: {
+			switch (instr.funct3()) {
+				case F3_INSPECT:
+					switch (instr.funct7()) {
+						case F7_INSPECT:
+							switch (instr.inspect2()) {
+								case RS2_CGETPERM:
+									MATCH_AND_RETURN_INSTR(CGETPERM);
+								case RS2_CGETTYPE:
+									MATCH_AND_RETURN_INSTR(CGETTYPE);
+								case RS2_CGETBASE:
+									MATCH_AND_RETURN_INSTR(CGETBASE);
+							}
+							break;
+					}
+					break;
+			}
+			break;
+		}
+		/*spandan---------------------------------*/
 
 		case OP_LUI:
 			MATCH_AND_RETURN_INSTR(LUI);

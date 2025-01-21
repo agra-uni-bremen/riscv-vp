@@ -234,6 +234,9 @@ enum Parts {
 	OP_CHERI = 0b1011011,
 	F7_INSPECT = 0b1111111,
 	F3_INSPECT = 0b000,
+	RS2_CGETPERM = 0x0,
+	RS2_CGETTYPE = 0x1,
+	RS2_CGETBASE = 0x2,
 /*spandan-----------------------------------------*/
 };
 
@@ -430,7 +433,9 @@ enum Mapping {
 
 /*spandan-----------------------------*/
 	//CHERI instructions
-	CHERI,
+	CGETPERM,
+	CGETTYPE,
+	CGETBASE,
 /*spandan-----------------------------*/
 
 	NUMBER_OF_INSTRUCTIONS
@@ -546,6 +551,12 @@ struct Instruction {
 	inline int32_t funct3() {
 		return (BIT_RANGE(instr, 14, 12) >> 12);
 	}
+
+/*spandan-----------------------------------------------*/
+	inline int32_t inspect2() {
+		return (BIT_RANGE(instr, 24, 20) >> 20);
+	}
+/*spandan-----------------------------------------------*/
 
 	inline int32_t funct12() {
 		// cast to unsigned to avoid sign extension when shifting
