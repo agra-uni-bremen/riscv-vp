@@ -1505,7 +1505,9 @@ uint32_t ISS::get_base(uint32_t addr, uint32_t caps) {
 
 	Bupper = BIT_SLICE(B, R_TOP, R_BOT);
 	if (Bupper > 0) {
-		Amid = BIT_SLICE(addr, (E+CAP_B_TOP), E);
+		//As E+CAP_B_TOP might exceed 31
+		uint64_t Atemp = static_cast<uint64_t>(addr);
+		Amid = BIT_SLICE(Atemp, (E+CAP_B_TOP), E);
 		R = ((Bupper - 1) << 5) | 0;
 
 		if (Amid < R) {
@@ -1521,7 +1523,11 @@ uint32_t ISS::get_base(uint32_t addr, uint32_t caps) {
 		cb = 0;
 	}
 
-	b = (( ((BIT_SLICE(addr, CAP_TOP, (CAP_B_TOP+1)) + cb) << (CAP_B_TOP+1)) | B ) << E) | 0;
+	if (E+CAP_B_TOP+1 > 31)
+		b = B << E;
+	else
+		b = ((BIT_SLICE(addr, CAP_TOP, (E+CAP_B_TOP+1)) + cb) << (E+CAP_B_TOP+1)) | (B << E) | 0;
+		
 	return b;
 }
 /*spandan------------------------------------------------------------------*/
