@@ -237,6 +237,13 @@ enum Parts {
 	RS2_CGETPERM = 0x0,
 	RS2_CGETTYPE = 0x1,
 	RS2_CGETBASE = 0x2,
+	RS2_CGETLEN = 0x3,
+	RS2_CGETTAG = 0x4,
+	RS2_CGETSEALED = 0x5,
+	RS2_CGETOFFSET = 0x6,
+	RS2_CGETFLAGS = 0x7,
+	RS2_CGETHIGH = 0x17,
+	RS2_CGETTOP = 0x18,
 /*spandan-----------------------------------------*/
 };
 
@@ -436,6 +443,13 @@ enum Mapping {
 	CGETPERM,
 	CGETTYPE,
 	CGETBASE,
+	CGETLEN,
+	CGETTAG,
+	CGETSEALED,
+	CGETOFFSET,
+	CGETFLAGS,
+	CGETHIGH,
+	CGETTOP,
 /*spandan-----------------------------*/
 
 	NUMBER_OF_INSTRUCTIONS

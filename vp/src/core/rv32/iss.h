@@ -50,19 +50,27 @@
 #define R_BOT 5
 
 //CHERI conceptual constants
-#define MAX_CAP_ADDR 0xFF800000  //Max value of top in 32 bits, max allocable address is 1 less
+#define MAX_CAP_ADDR 0xF8000000  //Max value of top in 32 bits, max allocable address is 1 less
 /*spandan--------------------------------------------------------------------*/
 
 namespace rv32 {
+
+/*spandan---------------------------------------------------------*/
+//CHERI otypes
+enum Otypes {
+	Unsealed = (0b1 << (CAP_OTYPE_TOP - CAP_OTYPE_BOT + 1)) - 1,
+	Sealed = Unsealed - 1,
+};
+/*spandan---------------------------------------------------------*/
 
 struct RegFile {
 	static constexpr unsigned NUM_REGS = 32;
 
 	int32_t regs[NUM_REGS];
 
-	int32_t cheri[NUM_REGS]; //spandan
+	uint32_t cheri[NUM_REGS]; //spandan
 
-	int32_t tags; //spandan
+	uint32_t tags; //spandan
 
 	RegFile();
 
@@ -195,12 +203,12 @@ struct ISS : public external_interrupt_target, public clint_interrupt_target, pu
 	uint32_t cpcc = 0;
 	bool pcc_tag = false;
 	uint32_t pre_pcc = 0;
-	uint32_t cpre_pcc = (0b111010011111 << CAP_PERM_BOT) | (0b1 << CAP_IE) | (0b1 << CAP_L7) | (0b1111 << CAP_T_BOT) | \
-						(0b10 << CAP_TE_BOT) | 0b1;
+	uint32_t cpre_pcc = (0b111110010111 << CAP_PERM_BOT) | (Unsealed << CAP_OTYPE_BOT) | (0b1 << CAP_IE) | \
+						(0b1 << CAP_L7) | (0b1111 << CAP_T_BOT) | (0b10 << CAP_TE_BOT) | 0b1;
 	bool pre_pcc_tag = true; 
 	uint32_t pre_ddc = 0;
-	uint32_t cpre_ddc = (0b101111111111 << CAP_PERM_BOT) | (0b1 << CAP_IE) | (0b1 << CAP_L7) | (0b1111 << CAP_T_BOT) | \
-						(0b10 << CAP_TE_BOT) | 0b1;
+	uint32_t cpre_ddc = (0b111111111101 << CAP_PERM_BOT) | (Unsealed << CAP_OTYPE_BOT) | (0b1 << CAP_IE) | \
+						(0b1 << CAP_L7) | (0b1111 << CAP_T_BOT) | (0b10 << CAP_TE_BOT) | 0b1;
 	bool pre_ddc_tag = true;
 //spandan---------------------------------------------
 	bool trace = false;
@@ -262,6 +270,8 @@ struct ISS : public external_interrupt_target, public clint_interrupt_target, pu
 	/*spandan------------------------------------------------------------*/
 	//CHERI
 	uint32_t get_base(uint32_t addr, uint32_t caps);
+	uint32_t get_top(uint32_t addr, uint32_t caps);
+	uint32_t get_len(uint32_t addr, uint32_t caps);
 	/*spandan------------------------------------------------------------*/
 
     uint64_t get_progam_counter(void) override;

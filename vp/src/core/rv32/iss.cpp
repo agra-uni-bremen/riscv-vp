@@ -236,6 +236,38 @@ void ISS::exec_step() {
 		case Opcode::CGETBASE:
 			regs[instr.rd()] = get_base(regs[instr.rs1()], regs.cheri[instr.rs1()]);
 			break;
+
+		case Opcode::CGETLEN:
+			regs[instr.rd()] = get_len(regs[instr.rs1()], regs.cheri[instr.rs1()]);
+			break;
+
+		case Opcode::CGETTAG:
+			regs[instr.rd()] = BIT_SINGLE_P1( (regs.tags), (instr.rs1()) );
+			break;
+
+		case Opcode::CGETSEALED: {
+			uint32_t otype = BIT_SLICE(regs.cheri[instr.rs1()], CAP_OTYPE_TOP, CAP_OTYPE_BOT);
+			if (otype == Unsealed) regs[instr.rd()] = 0b0;
+			else regs[instr.rd()] = 0b1;
+			break;
+		}
+
+		case Opcode::CGETOFFSET:
+			regs[instr.rd()] = static_cast<int64_t>(static_cast<uint32_t>(regs[instr.rs1()])) - \
+							   static_cast<int64_t>(get_base(regs[instr.rs1()], regs.cheri[instr.rs1()]));
+			break;
+
+		case Opcode::CGETFLAGS:
+			regs[instr.rd()] = 0x1;
+			break;
+
+		case Opcode::CGETHIGH:
+			regs[instr.rd()] = static_cast<uint32_t>(regs.cheri[instr.rs1()]);
+			break;
+
+		case Opcode::CGETTOP:
+			regs[instr.rd()] = get_top(regs[instr.rs1()], regs.cheri[instr.rs1()]);
+			break;
 /*spandan--------------------------------------------------------------------*/
 
 		case Opcode::SLL:
@@ -1495,13 +1527,15 @@ uint32_t ISS::get_base(uint32_t addr, uint32_t caps) {
 	uint32_t b;
 
 	if (caps & (1 << CAP_IE)) {
-		E = ((caps & (1 << CAP_L7)) << 4) | ((BIT_SLICE(caps, CAP_TE_TOP, CAP_TE_BOT)) << 2) | BIT_RANGE(caps, CAP_BE_TOP, CAP_BE_BOT);
+		E = (((caps >> CAP_L7) & 1) << 4) | ((BIT_SLICE(caps, CAP_TE_TOP, CAP_TE_BOT)) << 2) | BIT_RANGE(caps, CAP_BE_TOP, CAP_BE_BOT);
 		B = BIT_RANGE(caps, CAP_B_TOP, CAP_B_BOT) | 0;
 	}
 	else {
 		E = 0;
 		B = BIT_RANGE(caps, CAP_B_TOP, CAP_BE_BOT);
 	}
+
+	assert (E<26);
 
 	Bupper = BIT_SLICE(B, R_TOP, R_BOT);
 	if (Bupper > 0) {
@@ -1523,12 +1557,86 @@ uint32_t ISS::get_base(uint32_t addr, uint32_t caps) {
 		cb = 0;
 	}
 
-	if (E+CAP_B_TOP+1 > 31)
+	if ( (E+CAP_B_TOP+1) > 31 )
 		b = B << E;
 	else
 		b = ((BIT_SLICE(addr, CAP_TOP, (E+CAP_B_TOP+1)) + cb) << (E+CAP_B_TOP+1)) | (B << E) | 0;
-		
+
 	return b;
+}
+
+
+uint32_t ISS::get_top(uint32_t addr, uint32_t caps) {
+	uint8_t T, T_5_2, B_5_2, T_5_0, B_5_0, T_7_6, B_7_6, L_cout, L_msb, E, Amid, R, Bupper;
+	int8_t ct;
+	uint32_t t;
+
+	if (caps & (1 << CAP_IE)) {
+		E = (((caps >> CAP_L7) & 1) << 4) | ((BIT_SLICE(caps, CAP_TE_TOP, CAP_TE_BOT)) << 2) | BIT_RANGE(caps, CAP_BE_TOP, CAP_BE_BOT);
+		T_5_2 = BIT_SLICE(caps, CAP_T_TOP, CAP_T_BOT);
+		B_5_2 = BIT_SLICE(caps, (CAP_B_TOP-2), CAP_B_BOT);
+		L_msb = 1;
+
+		if (T_5_2 < B_5_2) L_cout = 1;
+		else L_cout = 0;
+
+		B_7_6 = BIT_SLICE(caps, CAP_B_TOP, (CAP_B_TOP-1));
+		T_7_6 = B_7_6 + L_cout + L_msb;
+		T = (T_7_6 << 6) | (T_5_2 << 2) | 0;
+	}
+	else {
+		E = 0;
+		T_5_0 = BIT_SLICE(caps, CAP_T_TOP, CAP_TE_BOT);
+		B_5_0 = BIT_RANGE(caps, (CAP_B_TOP-2), CAP_BE_BOT);
+		L_msb = ((caps >> CAP_L7) & 0b1);
+
+		if (T_5_0 < B_5_0) L_cout = 1;
+		else L_cout = 0;
+
+		B_7_6 = BIT_SLICE(caps, CAP_B_TOP, (CAP_B_TOP-1));
+		T_7_6 = B_7_6 + L_cout + L_msb;
+		T = (T_7_6 << 6) | T_5_0;
+	}
+
+	assert (E<26);
+	assert (L_msb==1 || L_msb==0);
+	assert (L_cout==1 || L_cout==0);
+
+	Bupper = BIT_SLICE(caps, R_TOP, R_BOT);
+	if (Bupper > 0) {
+		//As E+CAP_B_TOP might exceed 31
+		uint64_t Atemp = static_cast<uint64_t>(addr);
+		Amid = BIT_SLICE(Atemp, (E+CAP_B_TOP), E);
+		R = ((Bupper - 1) << 5) | 0;
+
+		if (Amid < R) {
+			if (T < R) ct = 0;
+			else ct = -1;
+		}
+		else {
+			if (T < R) ct = 1;
+			else ct = 0;
+		}
+	}
+	else {
+		ct = 0;
+	}
+
+	if ( (E+CAP_B_TOP+1) > 31 )
+		t = T << E;
+	else
+		t = ((BIT_SLICE(addr, CAP_TOP, (E+CAP_B_TOP+1)) + ct) << (E+CAP_B_TOP+1)) | (T << E) | 0;
+
+	return t;
+}
+
+
+uint32_t ISS::get_len(uint32_t addr, uint32_t caps) {
+	uint64_t ltemp = get_top(addr, caps) - get_base(addr, caps);
+	assert (ltemp > 0);
+
+	if (ltemp > MAX_CAP_ADDR) return (static_cast<uint32_t>(MAX_CAP_ADDR));
+	else return (static_cast<uint32_t>(ltemp));
 }
 /*spandan------------------------------------------------------------------*/
 

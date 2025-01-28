@@ -349,6 +349,20 @@ constexpr uint32_t CGETTYPE_MASK = 0xfff0707f;
 constexpr uint32_t CGETTYPE_ENCODING = 0xfe10005b;
 constexpr uint32_t CGETBASE_MASK = 0xfff0707f;
 constexpr uint32_t CGETBASE_ENCODING = 0xfe20005b;
+constexpr uint32_t CGETLEN_MASK = 0xfff0707f;
+constexpr uint32_t CGETLEN_ENCODING = 0xfe30005b;
+constexpr uint32_t CGETTAG_MASK = 0xfff0707f;
+constexpr uint32_t CGETTAG_ENCODING = 0xfe40005b;
+constexpr uint32_t CGETSEALED_MASK = 0xfff0707f;
+constexpr uint32_t CGETSEALED_ENCODING = 0xfe50005b;
+constexpr uint32_t CGETOFFSET_MASK = 0xfff0707f;
+constexpr uint32_t CGETOFFSET_ENCODING = 0xfe60005b;
+constexpr uint32_t CGETFLAGS_MASK = 0xfff0707f;
+constexpr uint32_t CGETFLAGS_ENCODING = 0xfe70005b;
+constexpr uint32_t CGETHIGH_MASK = 0xfff0707f;
+constexpr uint32_t CGETHIGH_ENCODING = 0xff70005b;
+constexpr uint32_t CGETTOP_MASK = 0xfff0707f;
+constexpr uint32_t CGETTOP_ENCODING = 0xff80005b;
 /*spandan------------------------------------------------------------------*/
 
 #define MATCH_AND_RETURN_INSTR2(instr, result)                     \
@@ -628,6 +642,13 @@ std::array<const char *, Opcode::NUMBER_OF_INSTRUCTIONS> Opcode::mappingStr = {
 	"CGETPERM",
 	"CGETTYPE",
 	"CGETBASE",
+	"CGETLEN",
+	"CGETTAG",
+	"CGETSEALED",
+	"CGETOFFSET",
+	"CGETFLAGS",
+	"CGETHIGH",
+	"CGETTOP",
 /*spandan-----------------------------------------------------*/
 };
 
@@ -740,6 +761,13 @@ Opcode::Type Opcode::getType(Opcode::Mapping mapping) {
 		case CGETPERM:
 		case CGETTYPE:
 		case CGETBASE:
+		case CGETLEN:
+		case CGETTAG:
+		case CGETSEALED:
+		case CGETOFFSET:
+		case CGETFLAGS:
+		case CGETHIGH:
+		case CGETTOP:
 		/*spandan---------------------------------------------*/
 			return Type::R;
 		case JALR:
@@ -892,6 +920,34 @@ struct InstructionFactory {
 
 	static T CGETBASE(unsigned rd, unsigned cs1) {
 		return T(((rd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | ((0x2) << 20) | 91 | (0 << 12) | (127 << 25));
+	}
+
+	static T CGETLEN(unsigned rd, unsigned cs1) {
+		return T(((rd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | ((0x3) << 20) | 91 | (0 << 12) | (127 << 25));
+	}
+
+	static T CGETTAG(unsigned rd, unsigned cs1) {
+		return T(((rd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | ((0x4) << 20) | 91 | (0 << 12) | (127 << 25));
+	}
+
+	static T CGETSEALED(unsigned rd, unsigned cs1) {
+		return T(((rd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | ((0x5) << 20) | 91 | (0 << 12) | (127 << 25));
+	}
+
+	static T CGETOFFSET(unsigned rd, unsigned cs1) {
+		return T(((rd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | ((0x6) << 20) | 91 | (0 << 12) | (127 << 25));
+	}
+
+	static T CGETFLAGS(unsigned rd, unsigned cs1) {
+		return T(((rd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | ((0x7) << 20) | 91 | (0 << 12) | (127 << 25));
+	}
+
+	static T CGETHIGH(unsigned rd, unsigned cs1) {
+		return T(((rd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | ((0x17) << 20) | 91 | (0 << 12) | (127 << 25));
+	}
+
+	static T CGETTOP(unsigned rd, unsigned cs1) {
+		return T(((rd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | ((0x18) << 20) | 91 | (0 << 12) | (127 << 25));
 	}
 /*spandan---------------------------------------------------------------------------------------------------------*/
 
@@ -1408,6 +1464,20 @@ Opcode::Mapping Instruction::decode_normal(Architecture arch) {
 									MATCH_AND_RETURN_INSTR(CGETTYPE);
 								case RS2_CGETBASE:
 									MATCH_AND_RETURN_INSTR(CGETBASE);
+								case RS2_CGETTOP:
+									MATCH_AND_RETURN_INSTR(CGETTOP);
+								case RS2_CGETLEN:
+									MATCH_AND_RETURN_INSTR(CGETLEN);
+								case RS2_CGETTAG:
+									MATCH_AND_RETURN_INSTR(CGETTAG);
+								case RS2_CGETSEALED:
+									MATCH_AND_RETURN_INSTR(CGETSEALED);
+								case RS2_CGETOFFSET:
+									MATCH_AND_RETURN_INSTR(CGETOFFSET);
+								case RS2_CGETFLAGS:
+									MATCH_AND_RETURN_INSTR(CGETFLAGS);
+								case RS2_CGETHIGH:
+									MATCH_AND_RETURN_INSTR(CGETHIGH);
 							}
 							break;
 					}
