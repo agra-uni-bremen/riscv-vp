@@ -244,6 +244,8 @@ enum Parts {
 	RS2_CGETFLAGS = 0x7,
 	RS2_CGETHIGH = 0x17,
 	RS2_CGETTOP = 0x18,
+
+	F7_SEAL = 0xb,
 /*spandan-----------------------------------------*/
 };
 
@@ -450,6 +452,7 @@ enum Mapping {
 	CGETFLAGS,
 	CGETHIGH,
 	CGETTOP,
+	CSEAL,
 /*spandan-----------------------------*/
 
 	NUMBER_OF_INSTRUCTIONS
@@ -479,6 +482,13 @@ Type getType(Mapping mapping);
 #define BIT_SINGLE_P1(instr, pos) (BIT_SINGLE(instr, pos) >> pos)
 #define BIT_SINGLE_PN(instr, pos, new_pos) ((BIT_SINGLE(instr, pos) >> pos) << new_pos)
 #define EXTRACT_SIGN_BIT(instr, pos, new_pos) ((BIT_SINGLE_P1(instr, pos) << 31) >> (31 - new_pos))
+/*spandan--------------------------------------------------------*/
+//By bitwise and, replaces start to end bits by 0
+#define REPLACEMENT_MASK(start, end) (~(((0b1 << (end - start + 1)) - 1) << start))
+//Set or unset pos bit of instr
+#define SET_BIT(instr, pos) (instr | (1 << pos))
+#define UNSET_BIT(instr, pos) (instr & (~(1 << pos)))
+/*spandan--------------------------------------------------------*/
 
 struct Instruction {
 	Instruction() : instr(0) {}

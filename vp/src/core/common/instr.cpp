@@ -343,6 +343,7 @@ constexpr uint32_t FMV_D_X_ENCODING = 0b11110010000000000000000001010011;
 
 /*spandan------------------------------------------------------------------*/
 //CHERI extension
+//Capability inspection
 constexpr uint32_t CGETPERM_MASK = 0xfff0707f;
 constexpr uint32_t CGETPERM_ENCODING = 0xfe00005b;
 constexpr uint32_t CGETTYPE_MASK = 0xfff0707f;
@@ -363,6 +364,10 @@ constexpr uint32_t CGETHIGH_MASK = 0xfff0707f;
 constexpr uint32_t CGETHIGH_ENCODING = 0xff70005b;
 constexpr uint32_t CGETTOP_MASK = 0xfff0707f;
 constexpr uint32_t CGETTOP_ENCODING = 0xff80005b;
+
+//Capability modification
+constexpr uint32_t CSEAL_MASK = 0xfe00707f;
+constexpr uint32_t CSEAL_ENCODING = 0x1600005b;
 /*spandan------------------------------------------------------------------*/
 
 #define MATCH_AND_RETURN_INSTR2(instr, result)                     \
@@ -639,6 +644,7 @@ std::array<const char *, Opcode::NUMBER_OF_INSTRUCTIONS> Opcode::mappingStr = {
 
 /*spandan-----------------------------------------------------*/
 	// CHERI instructions
+	//Capability inspection
 	"CGETPERM",
 	"CGETTYPE",
 	"CGETBASE",
@@ -649,6 +655,9 @@ std::array<const char *, Opcode::NUMBER_OF_INSTRUCTIONS> Opcode::mappingStr = {
 	"CGETFLAGS",
 	"CGETHIGH",
 	"CGETTOP",
+
+	//Capability modification
+	"CSEAL",
 /*spandan-----------------------------------------------------*/
 };
 
@@ -768,6 +777,7 @@ Opcode::Type Opcode::getType(Opcode::Mapping mapping) {
 		case CGETFLAGS:
 		case CGETHIGH:
 		case CGETTOP:
+		case CSEAL:
 		/*spandan---------------------------------------------*/
 			return Type::R;
 		case JALR:
@@ -948,6 +958,10 @@ struct InstructionFactory {
 
 	static T CGETTOP(unsigned rd, unsigned cs1) {
 		return T(((rd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | ((0x18) << 20) | 91 | (0 << 12) | (127 << 25));
+	}
+
+	static T CSEAL(unsigned cd, unsigned cs1, unsigned cs2) {
+		return T(((cd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | ((cs2 & 0x1f) << 20) | 91 | (0 << 12) | ((0xb) << 25));
 	}
 /*spandan---------------------------------------------------------------------------------------------------------*/
 
@@ -1480,6 +1494,9 @@ Opcode::Mapping Instruction::decode_normal(Architecture arch) {
 									MATCH_AND_RETURN_INSTR(CGETHIGH);
 							}
 							break;
+						
+						case F7_SEAL:
+							MATCH_AND_RETURN_INSTR(CSEAL);
 					}
 					break;
 			}

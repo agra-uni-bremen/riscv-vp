@@ -33,6 +33,8 @@ const char *cherinames[] = {
     "ca6  (x16)", "ca7  (x17)", "cs2  (x18)", "cs3  (x19)", "cs4  (x20)", "cs5  (x21)", "cs6  (x22)", "cs7  (x23)",
     "cs8  (x24)", "cs9  (x25)", "cs10 (x26)", "cs11 (x27)", "ct3  (x28)", "ct4  (x29)", "ct5  (x30)", "ct6  (x31)",
 };
+
+const char *tagname = "tag";
 /*spandan------------------------------------------------------------------------------------------------------*/
 
 int regcolors[] = {
@@ -90,8 +92,10 @@ int32_t &RegFile::operator[](const uint32_t idx) {
 void RegFile::show() {
 /*spandan-----------------------------------------*/
 	for (unsigned i = 0; i < NUM_REGS; ++i) {
-		printf(COLORFRMT " = %8x\t" COLORFRMT " = %8x\n", \
-			COLORPRINT(regcolors[i], regnames[i]), regs[i], COLORPRINT(regcolors[i], cherinames[i]), cheri[i]);
+		printf(COLORFRMT " = %8x\t" COLORFRMT " = %8x\n" COLORFRMT " = %8x\n", \
+			COLORPRINT(regcolors[i], regnames[i]), regs[i], \
+			COLORPRINT(regcolors[i], cherinames[i]), cheri[i], \
+			COLORPRINT(regcolors[i], tagname), BIT_SINGLE_P1(tags, i));
 	}
 /*spandan-----------------------------------------*/
 }
@@ -249,8 +253,8 @@ void ISS::exec_step() {
 			uint32_t otype = BIT_SLICE(regs.cheri[instr.rs1()], CAP_OTYPE_TOP, CAP_OTYPE_BOT);
 			if (otype == Unsealed) regs[instr.rd()] = 0b0;
 			else regs[instr.rd()] = 0b1;
+			}
 			break;
-		}
 
 		case Opcode::CGETOFFSET:
 			regs[instr.rd()] = static_cast<int64_t>(static_cast<uint32_t>(regs[instr.rs1()])) - \
@@ -267,6 +271,24 @@ void ISS::exec_step() {
 
 		case Opcode::CGETTOP:
 			regs[instr.rd()] = get_top(regs[instr.rs1()], regs.cheri[instr.rs1()]);
+			break;
+
+		case Opcode::CSEAL: {
+			Capability cs1, cs2, neu;
+			cs1.addr = static_cast<uint32_t>(regs[instr.rs1()]);
+			cs1.caps = static_cast<uint32_t>(regs.cheri[instr.rs1()]);
+			cs1.tag = BIT_SINGLE_P1( (regs.tags), (instr.rs1()) );
+			cs2.addr = static_cast<uint32_t>(regs[instr.rs2()]);
+			cs2.caps = static_cast<uint32_t>(regs.cheri[instr.rs2()]);
+			cs2.tag = BIT_SINGLE_P1( (regs.tags), (instr.rs2()) );
+			neu = seal_cap(cs1, cs2);
+
+			if (neu.tag) regs.tags = SET_BIT( (regs.tags), (instr.rd()) );
+			else regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+
+			regs[instr.rd()] = neu.addr;
+			regs.cheri[instr.rd()] = neu.caps;
+			}
 			break;
 /*spandan--------------------------------------------------------------------*/
 
@@ -1637,6 +1659,29 @@ uint32_t ISS::get_len(uint32_t addr, uint32_t caps) {
 
 	if (ltemp > MAX_CAP_ADDR) return (static_cast<uint32_t>(MAX_CAP_ADDR));
 	else return (static_cast<uint32_t>(ltemp));
+}
+
+
+Capability ISS::seal_cap(Capability cs1, Capability cs2) {
+	Capability neu;
+	uint32_t cs2_base = get_base(cs2.addr, cs2.caps);
+	uint32_t cs2_top = get_top(cs2.addr, cs2.caps);
+	uint8_t cs1_otype = BIT_SLICE(cs1.caps, CAP_OTYPE_TOP, CAP_OTYPE_BOT);
+	uint8_t cs2_otype = BIT_SLICE(cs2.caps, CAP_OTYPE_TOP, CAP_OTYPE_BOT);
+	uint32_t cs2_perms = BIT_SLICE(cs2.caps, CAP_PERM_TOP, CAP_PERM_BOT);
+
+	bool permitted = (cs2.tag) & (cs2_otype == Unsealed) & (BIT_SINGLE(cs2_perms, PERMIT_SEAL) > 0) & \
+					 (cs2.addr >= cs2_base) & (cs2.addr < cs2_top) & (cs2.addr < MAX_CAP_OTYPE);
+
+	neu.tag = 1;
+	if ((cs1_otype == Sealed) & !(permitted)) neu.tag = 0;
+
+	neu.addr = cs1.addr;
+	neu.caps = cs1.caps & REPLACEMENT_MASK(CAP_OTYPE_BOT, CAP_OTYPE_TOP);
+	uint32_t replacement_match = BIT_RANGE( ((cs2.addr) << CAP_OTYPE_BOT), CAP_OTYPE_TOP, CAP_OTYPE_BOT );
+	neu.caps |= replacement_match;
+
+	return neu;
 }
 /*spandan------------------------------------------------------------------*/
 

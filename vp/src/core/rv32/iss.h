@@ -51,6 +51,7 @@
 
 //CHERI conceptual constants
 #define MAX_CAP_ADDR 0xF8000000  //Max value of top in 32 bits, max allocable address is 1 less
+#define MAX_CAP_OTYPE (0b1 << (CAP_OTYPE_TOP - CAP_OTYPE_BOT + 1)) //Max value of otype is 1 less than this
 /*spandan--------------------------------------------------------------------*/
 
 namespace rv32 {
@@ -58,8 +59,31 @@ namespace rv32 {
 /*spandan---------------------------------------------------------*/
 //CHERI otypes
 enum Otypes {
-	Unsealed = (0b1 << (CAP_OTYPE_TOP - CAP_OTYPE_BOT + 1)) - 1,
+	Unsealed = MAX_CAP_OTYPE - 1,
 	Sealed = Unsealed - 1,
+};
+
+//CHERI hardware permissions
+enum Hardware_perms{
+	GLOBAL = 0,
+	PERMIT_EXECUTE,
+	PERMIT_LOAD,
+	PERMIT_STORE,
+	PERMIT_LOAD_CAP,
+	PERMIT_STORE_CAP,
+	PERMIT_STORE_LOCAL_CAP,
+	PERMIT_SEAL,
+	PERMIT_INVOKE,
+	PERMIT_UNSEAL,
+	PERMIT_ACC_SYS_REGS,
+	PERMIT_SET_CID,
+};
+
+//CHERI capability
+struct Capability {
+	uint32_t addr;
+	uint32_t caps;
+	bool tag;
 };
 /*spandan---------------------------------------------------------*/
 
@@ -272,6 +296,7 @@ struct ISS : public external_interrupt_target, public clint_interrupt_target, pu
 	uint32_t get_base(uint32_t addr, uint32_t caps);
 	uint32_t get_top(uint32_t addr, uint32_t caps);
 	uint32_t get_len(uint32_t addr, uint32_t caps);
+	Capability seal_cap(Capability cs1, Capability cs2);
 	/*spandan------------------------------------------------------------*/
 
     uint64_t get_progam_counter(void) override;
