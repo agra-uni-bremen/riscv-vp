@@ -368,6 +368,22 @@ constexpr uint32_t CGETTOP_ENCODING = 0xff80005b;
 //Capability modification
 constexpr uint32_t CSEAL_MASK = 0xfe00707f;
 constexpr uint32_t CSEAL_ENCODING = 0x1600005b;
+constexpr uint32_t CUNSEAL_MASK = 0xfe00707f;
+constexpr uint32_t CUNSEAL_ENCODING = 0x1800005b;
+constexpr uint32_t CANDPERM_MASK = 0xfe00707f;
+constexpr uint32_t CANDPERM_ENCODING = 0x1a00005b;
+constexpr uint32_t CSETFLAGS_MASK = 0xfe00707f;
+constexpr uint32_t CSETFLAGS_ENCODING = 0x1c00005b;
+constexpr uint32_t CSETOFFSET_MASK = 0xfe00707f;
+constexpr uint32_t CSETOFFSET_ENCODING = 0x1e00005b;
+constexpr uint32_t CSETADDR_MASK = 0xfe00707f;
+constexpr uint32_t CSETADDR_ENCODING = 0x2000005b;
+constexpr uint32_t CINCOFFSET_MASK = 0xfe00707f;
+constexpr uint32_t CINCOFFSET_ENCODING = 0x2200005b;
+constexpr uint32_t CINCOFFSETIMM_MASK = 0x707f;
+constexpr uint32_t CINCOFFSETIMM_ENCODING = 0x105b;
+constexpr uint32_t CSETBOUNDS_MASK = 0xfe00707f;
+constexpr uint32_t CSETBOUNDS_ENCODING = 0x1000005b;
 /*spandan------------------------------------------------------------------*/
 
 #define MATCH_AND_RETURN_INSTR2(instr, result)                     \
@@ -658,6 +674,14 @@ std::array<const char *, Opcode::NUMBER_OF_INSTRUCTIONS> Opcode::mappingStr = {
 
 	//Capability modification
 	"CSEAL",
+	"CUNSEAL",
+	"CANDPERM",
+	"CSETFLAGS",
+	"CSETOFFSET",
+	"CSETADDR",
+	"CINCOFFSET",
+	"CINCOFFSETIMM",
+	"CSETBOUNDS",
 /*spandan-----------------------------------------------------*/
 };
 
@@ -778,6 +802,13 @@ Opcode::Type Opcode::getType(Opcode::Mapping mapping) {
 		case CGETHIGH:
 		case CGETTOP:
 		case CSEAL:
+		case CUNSEAL:
+		case CANDPERM:
+		case CSETFLAGS:
+		case CSETOFFSET:
+		case CSETADDR:
+		case CINCOFFSET:
+		case CSETBOUNDS:
 		/*spandan---------------------------------------------*/
 			return Type::R;
 		case JALR:
@@ -800,6 +831,9 @@ Opcode::Type Opcode::getType(Opcode::Mapping mapping) {
 		case SRAIW:
 		case FLW:
 		case FLD:
+		/*spandan----------------------------------------------*/
+		case CINCOFFSETIMM:
+		/*spandan----------------------------------------------*/
 			return Type::I;
 		case SB:
 		case SH:
@@ -962,6 +996,38 @@ struct InstructionFactory {
 
 	static T CSEAL(unsigned cd, unsigned cs1, unsigned cs2) {
 		return T(((cd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | ((cs2 & 0x1f) << 20) | 91 | (0 << 12) | ((0xb) << 25));
+	}
+
+	static T CUNSEAL(unsigned cd, unsigned cs1, unsigned cs2) {
+		return T(((cd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | ((cs2 & 0x1f) << 20) | 91 | (0 << 12) | ((0xc) << 25));
+	}
+
+	static T CANDPERM(unsigned cd, unsigned cs1, unsigned cs2) {
+		return T(((cd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | ((cs2 & 0x1f) << 20) | 91 | (0 << 12) | ((0xd) << 25));
+	}
+
+	static T CSETFLAGS(unsigned cd, unsigned cs1, unsigned cs2) {
+		return T(((cd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | ((cs2 & 0x1f) << 20) | 91 | (0 << 12) | ((0xe) << 25));
+	}
+
+	static T CSETOFFSET(unsigned cd, unsigned cs1, unsigned cs2) {
+		return T(((cd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | ((cs2 & 0x1f) << 20) | 91 | (0 << 12) | ((0xf) << 25));
+	}
+
+	static T CSETADDR(unsigned cd, unsigned cs1, unsigned cs2) {
+		return T(((cd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | ((cs2 & 0x1f) << 20) | 91 | (0 << 12) | ((0x10) << 25));
+	}
+
+	static T CINCOFFSET(unsigned cd, unsigned cs1, unsigned cs2) {
+		return T(((cd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | ((cs2 & 0x1f) << 20) | 91 | (0 << 12) | ((0x11) << 25));
+	}
+
+	static T CINCOFFSETIMM(unsigned cd, unsigned cs1, int I_imm) {
+		return T(((I_imm & 4095) << 20) | ((cd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | 91 | ((0x1) << 12));
+	}
+
+	static T CSETBOUNDS(unsigned cd, unsigned cs1, unsigned cs2) {
+		return T(((cd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | ((cs2 & 0x1f) << 20) | 91 | (0 << 12) | ((0x8) << 25));
 	}
 /*spandan---------------------------------------------------------------------------------------------------------*/
 
@@ -1469,6 +1535,9 @@ Opcode::Mapping Instruction::decode_normal(Architecture arch) {
 		case OP_CHERI: {
 			switch (instr.funct3()) {
 				case F3_INSPECT:
+					case F3_INCOFFSETIMM:
+						MATCH_AND_RETURN_INSTR(CINCOFFSETIMM);
+
 					switch (instr.funct7()) {
 						case F7_INSPECT:
 							switch (instr.inspect2()) {
@@ -1497,6 +1566,27 @@ Opcode::Mapping Instruction::decode_normal(Architecture arch) {
 						
 						case F7_SEAL:
 							MATCH_AND_RETURN_INSTR(CSEAL);
+
+						case F7_UNSEAL:
+							MATCH_AND_RETURN_INSTR(CUNSEAL);
+
+						case F7_ANDPERM:
+							MATCH_AND_RETURN_INSTR(CANDPERM);
+						
+						case F7_SETFLAGS:
+							MATCH_AND_RETURN_INSTR(CSETFLAGS);
+
+						case F7_SETOFFSET:
+							MATCH_AND_RETURN_INSTR(CSETOFFSET);
+
+						case F7_SETADDR:
+							MATCH_AND_RETURN_INSTR(CSETADDR);
+
+						case F7_INCOFFSET:
+							MATCH_AND_RETURN_INSTR(CINCOFFSET);
+
+						case F7_SETBOUNDS:
+							MATCH_AND_RETURN_INSTR(CSETBOUNDS);
 					}
 					break;
 			}

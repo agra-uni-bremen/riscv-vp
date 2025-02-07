@@ -50,8 +50,11 @@
 #define R_BOT 5
 
 //CHERI conceptual constants
+#define ADDR_BITS 32
+#define REG_FIELD_LEN 5
 #define MAX_CAP_ADDR 0xF8000000  //Max value of top in 32 bits, max allocable address is 1 less
 #define MAX_CAP_OTYPE (0b1 << (CAP_OTYPE_TOP - CAP_OTYPE_BOT + 1)) //Max value of otype is 1 less than this
+#define E_MAX 25 //Max value of Exponent
 /*spandan--------------------------------------------------------------------*/
 
 namespace rv32 {
@@ -84,6 +87,22 @@ struct Capability {
 	uint32_t addr;
 	uint32_t caps;
 	bool tag;
+};
+
+//Set bounds return
+struct SetBound_Ret {
+	bool isvalid;
+	Capability cd;
+	bool exact;
+	uint32_t newlen;
+	uint32_t baseMask;
+};
+
+//Set bounds flags
+union SetBound_flag {
+	bool exact;
+	bool len;
+	bool mask;
 };
 /*spandan---------------------------------------------------------*/
 
@@ -296,7 +315,11 @@ struct ISS : public external_interrupt_target, public clint_interrupt_target, pu
 	uint32_t get_base(uint32_t addr, uint32_t caps);
 	uint32_t get_top(uint32_t addr, uint32_t caps);
 	uint32_t get_len(uint32_t addr, uint32_t caps);
+	bool set_offset(Capability cs1, int64_t rs2, bool setoffset);
 	Capability seal_cap(Capability cs1, Capability cs2);
+	Capability unseal_cap(Capability cs1, Capability cs2);
+	bool cap_inbounds(Capability cs);
+	SetBound_Ret ISS::set_bounds(Capability cs, uint32_t len, SetBound_flag choice);
 	/*spandan------------------------------------------------------------*/
 
     uint64_t get_progam_counter(void) override;

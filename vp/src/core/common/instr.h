@@ -246,6 +246,14 @@ enum Parts {
 	RS2_CGETTOP = 0x18,
 
 	F7_SEAL = 0xb,
+	F7_UNSEAL = 0xc,
+	F7_ANDPERM = 0xd,
+	F7_SETFLAGS = 0xe,
+	F7_SETOFFSET = 0xf,
+	F7_SETADDR = 0x10,
+	F7_INCOFFSET = 0x11,
+	F3_INCOFFSETIMM = 0x1,
+	F7_SETBOUNDS = 0x8,
 /*spandan-----------------------------------------*/
 };
 
@@ -453,6 +461,14 @@ enum Mapping {
 	CGETHIGH,
 	CGETTOP,
 	CSEAL,
+	CUNSEAL,
+	CANDPERM,
+	CSETFLAGS,
+	CSETOFFSET,
+	CSETADDR,
+	CINCOFFSET,
+	CINCOFFSETIMM,
+	CSETBOUNDS,
 /*spandan-----------------------------*/
 
 	NUMBER_OF_INSTRUCTIONS
