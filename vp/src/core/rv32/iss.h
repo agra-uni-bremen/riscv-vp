@@ -64,6 +64,7 @@ namespace rv32 {
 enum Otypes {
 	Unsealed = MAX_CAP_OTYPE - 1,
 	Sealed = Unsealed - 1,
+	Sentry = Unsealed - 2,
 };
 
 //CHERI hardware permissions
@@ -91,7 +92,6 @@ struct Capability {
 
 //Set bounds return
 struct SetBound_Ret {
-	bool isvalid;
 	Capability cd;
 	bool exact;
 	uint32_t newlen;
@@ -99,8 +99,7 @@ struct SetBound_Ret {
 };
 
 //Set bounds flags
-union SetBound_flag {
-	bool exact;
+struct SetBound_flag {
 	bool len;
 	bool mask;
 };
@@ -319,7 +318,8 @@ struct ISS : public external_interrupt_target, public clint_interrupt_target, pu
 	Capability seal_cap(Capability cs1, Capability cs2);
 	Capability unseal_cap(Capability cs1, Capability cs2);
 	bool cap_inbounds(Capability cs);
-	SetBound_Ret ISS::set_bounds(Capability cs, uint32_t len, SetBound_flag choice);
+	SetBound_Ret set_bounds(Capability cs, uint32_t len, SetBound_flag choice);
+	Capability build_cap(Capability cs1, Capability cs2);
 	/*spandan------------------------------------------------------------*/
 
     uint64_t get_progam_counter(void) override;

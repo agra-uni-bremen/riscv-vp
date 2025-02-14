@@ -244,6 +244,8 @@ enum Parts {
 	RS2_CGETFLAGS = 0x7,
 	RS2_CGETHIGH = 0x17,
 	RS2_CGETTOP = 0x18,
+	RS2_CLEARTAG = 0xb,
+	RS2_SEALENTRY = 0x11,
 
 	F7_SEAL = 0xb,
 	F7_UNSEAL = 0xc,
@@ -254,6 +256,12 @@ enum Parts {
 	F7_INCOFFSET = 0x11,
 	F3_INCOFFSETIMM = 0x1,
 	F7_SETBOUNDS = 0x8,
+	F7_SETBOUNDSEXACT = 0x9,
+	F3_SETBOUNDSIMM = 0x2,
+	F7_SETHIGH = 0x16,
+	F7_BUILDCAP = 0x1d,
+	F7_COPYTYPE = 0x1e,
+	F7_CSEAL = 0x1f,
 /*spandan-----------------------------------------*/
 };
 
@@ -469,6 +477,14 @@ enum Mapping {
 	CINCOFFSET,
 	CINCOFFSETIMM,
 	CSETBOUNDS,
+	CSETBOUNDSEXACT,
+	CSETBOUNDSIMM,
+	CSETHIGH,
+	CCLEARTAG,
+	CBUILDCAP,
+	CCOPYTYPE,
+	CCSEAL,
+	CSEALENTRY,
 /*spandan-----------------------------*/
 
 	NUMBER_OF_INSTRUCTIONS
