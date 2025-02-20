@@ -389,7 +389,7 @@ constexpr uint32_t CSETBOUNDSEXACT_ENCODING = 0x1200005b;
 constexpr uint32_t CSETBOUNDSIMM_MASK = 0x707f;
 constexpr uint32_t CSETBOUNDSIMM_ENCODING = 0x205b;
 constexpr uint32_t CSETHIGH_MASK = 0xfe00707f;
-constexpr uint32_t CSETHIGH_ENCODING = 0x2c00005b;
+constexpr uint32_t CSETHIGH_ENCODING = 0x2c00005b; 
 constexpr uint32_t CCLEARTAG_MASK = 0xfff0707f;
 constexpr uint32_t CCLEARTAG_ENCODING = 0xfeb0005b;
 constexpr uint32_t CBUILDCAP_MASK = 0xfe00707f;
@@ -1598,13 +1598,13 @@ Opcode::Mapping Instruction::decode_normal(Architecture arch) {
 		/*spandan---------------------------------*/
 		case OP_CHERI: {
 			switch (instr.funct3()) {
+				case F3_INCOFFSETIMM:
+					MATCH_AND_RETURN_INSTR(CINCOFFSETIMM);
+
+				case F3_SETBOUNDSIMM:
+					MATCH_AND_RETURN_INSTR(CSETBOUNDSIMM);
+
 				case F3_INSPECT:
-					case F3_INCOFFSETIMM:
-						MATCH_AND_RETURN_INSTR(CINCOFFSETIMM);
-
-					case F3_SETBOUNDSIMM:
-						MATCH_AND_RETURN_INSTR(CSETBOUNDSIMM);
-
 					switch (instr.funct7()) {
 						case F7_INSPECT:
 							switch (instr.inspect2()) {
