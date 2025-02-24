@@ -1,9 +1,20 @@
-typedef struct Capability {
+typedef struct CapEncoding {
 	unsigned addr;
 	unsigned caps;	
+} CapEncoding;
+
+typedef struct Capability {
+	unsigned addr;
+	unsigned base;
+	unsigned len;
+	unsigned perms;
+	unsigned otype;
 } Capability;
 
-Capability create_ddc_aux();
+unsigned DDC_perms();
+unsigned PCC_perms();
+unsigned Otype(unsigned choice);
+CapEncoding create_ddc_aux();
 unsigned getBase(Capability C);
 unsigned getTop(Capability C);
 unsigned buildCap(Capability newcap, unsigned authority);
@@ -21,7 +32,12 @@ int main() {
 */
 
 int main() {
-	Capability newcap = create_ddc_aux();
+	Capability newcap;
+	newcap.perms = DDC_perms();
+	newcap.otype = Otype(0);
+	newcap.addr = 0b100001111;
+	newcap.base = 0b1000000111;
+	newcap.len = 0b111111000;
 	unsigned truth = buildCap(newcap, 0);
 	
 	return (truth);

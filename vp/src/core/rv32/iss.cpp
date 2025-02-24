@@ -2220,7 +2220,8 @@ SetBound_Ret ISS::set_bounds(Capability cs, uint32_t len, SetBound_flag choice) 
 
 	//First find suitable E
 	Et = ADDR_BITS - (__builtin_clz(len >> CAP_B_TOP));
-	if ( (len >> (ADDR_BITS - (__builtin_clz(len)) - REG_FIELD_LEN)) == ((0b1 << REG_FIELD_LEN) - 1) )
+	if ( (Et < 25) && \
+	(len >> (ADDR_BITS - (__builtin_clz(len)) - REG_FIELD_LEN)) == ((0b1 << REG_FIELD_LEN) - 1) )
 		E = Et + 1;
 	else E = Et;
 
