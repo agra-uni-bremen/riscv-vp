@@ -1,12 +1,28 @@
-unsigned getBase(unsigned addr, unsigned cap);
+typedef struct Capability {
+	unsigned addr;
+	unsigned caps;	
+} Capability;
 
+Capability create_ddc_aux();
+unsigned getBase(Capability C);
+unsigned getTop(Capability C);
+unsigned buildCap(Capability newcap, unsigned authority);
+
+/*
+int main() {
+	Capability C = create_ddc_aux();
+	
+	//unsigned base = getBase(C);
+	//return (base);
+	
+	unsigned top = getTop(C);
+	return (top);
+}
+*/
 
 int main() {
-	unsigned addr = 0;
-	unsigned cap = (0b111111111101 << 20) | (15 << 16) | (0b1 << 15) | \
-			(0b1 << 14) | (0b1111 << 10) | (0b10 << 8) | 0b1;
-
-	unsigned base = getBase(addr, cap);
+	Capability newcap = create_ddc_aux();
+	unsigned truth = buildCap(newcap, 0);
 	
-	return (base);
+	return (truth);
 }
