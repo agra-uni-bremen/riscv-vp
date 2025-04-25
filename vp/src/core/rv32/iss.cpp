@@ -658,6 +658,72 @@ void ISS::exec_step() {
 			regs.cheri[instr.rd()] = cs1_caps;
 		}
 		break;
+
+
+		case Opcode::CMOVE:
+			regs[instr.rd()] = regs[instr.rs1()];
+			regs.cheri[instr.rd()] = regs.cheri[instr.rs1()];
+			break;
+
+
+		case Opcode::CTESTSUBSET: {
+			uint32_t cs1_perms, cs2_perms, cs1_base, cs2_base, cs1_top, cs2_top;
+			uint8_t cs1_otype, cs2_otype;
+			Capability cs1, cs2;
+
+			if ( (uint8_t)(instr.rs1()) == 0 ) {
+				cs1.addr = pre_ddc;
+				cs1.caps = cpre_ddc;
+				cs1.tag = pre_ddc_tag;
+			}
+			else {
+				cs1.addr = static_cast<uint32_t>(regs[instr.rs1()]);
+				cs1.caps = regs.cheri[instr.rs1()];
+				cs1.tag = (BIT_SINGLE( (regs.tags), (instr.rs1()) ) > 0);
+			}
+
+			cs2.addr = static_cast<uint32_t>(regs[instr.rs2()]);
+			cs2.caps = regs.cheri[instr.rs2()];
+			cs2.tag = (BIT_SINGLE( (regs.tags), (instr.rs2()) ) > 0);
+			
+			cs1_base = get_base(cs1.addr, cs1.caps);
+			cs2_base = get_base(cs2.addr, cs2.caps);
+			
+			cs1_top = get_top(cs1.addr, cs1.caps);
+			cs2_top = get_top(cs2.addr, cs2.caps);
+
+			cs1_perms = BIT_SLICE( (cs1.caps), CAP_PERM_TOP, CAP_PERM_BOT);
+			cs2_perms = BIT_SLICE( (cs2.caps), CAP_PERM_TOP, CAP_PERM_BOT);
+
+			cs1_otype = BIT_SLICE( (cs1.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT);
+			cs2_otype = BIT_SLICE( (cs2.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT);
+
+			if ((cs1.tag) != (cs2.tag)) regs[instr.rd()] = 0b0;
+			else if (cs1_otype != cs2_otype) regs[instr.rd()] = 0b0; //distinct otype means unordered
+			else if (cs2_base < cs1_base) regs[instr.rd()] = 0b0;
+			else if (cs2_top > cs1_top) regs[instr.rd()] = 0b0;
+			else if ( (cs2_perms & cs1_perms) != cs2_perms ) regs[instr.rd()] = 0b0;
+			else regs[instr.rd()] = 0b1;
+		}
+		break;
+
+
+		case Opcode::CSETEQUALEXACT: {
+			uint32_t cs1_addr = regs[instr.rs1()];
+			uint32_t cs2_addr = regs[instr.rs2()];
+
+			uint32_t cs1_caps = regs.cheri[instr.rs1()];
+			uint32_t cs2_caps = regs.cheri[instr.rs2()];
+
+			bool cs1_tag = (BIT_SINGLE( (regs.tags), (instr.rs1()) ) > 0);
+			bool cs2_tag = (BIT_SINGLE( (regs.tags), (instr.rs2()) ) > 0);
+
+			if ((cs1_tag) != (cs2_tag)) regs[instr.rd()] = 0b0;
+			else if (cs1_addr != cs2_addr) regs[instr.rd()] =  0b0;
+			else if (cs1_tag != cs2_tag) regs[instr.rd()] = 0b0;
+			else regs[instr.rd()] =  0b1;
+		}
+		break;
 /*spandan--------------------------------------------------------------------*/
 
 		case Opcode::SLL:

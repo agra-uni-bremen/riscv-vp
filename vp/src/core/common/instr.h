@@ -246,6 +246,7 @@ enum Parts {
 	RS2_CGETTOP = 0x18,
 	RS2_CLEARTAG = 0xb,
 	RS2_SEALENTRY = 0x11,
+	RS2_MOVE = 0xa,
 
 	F7_SEAL = 0xb,
 	F7_UNSEAL = 0xc,
@@ -262,6 +263,8 @@ enum Parts {
 	F7_BUILDCAP = 0x1d,
 	F7_COPYTYPE = 0x1e,
 	F7_CSEAL = 0x1f,
+	F7_TESTSUBSET = 0x20,
+	F7_SETEQUALEXACT = 0x21,
 /*spandan-----------------------------------------*/
 };
 
@@ -485,6 +488,9 @@ enum Mapping {
 	CCOPYTYPE,
 	CCSEAL,
 	CSEALENTRY,
+	CMOVE,
+	CTESTSUBSET,
+	CSETEQUALEXACT,
 /*spandan-----------------------------*/
 
 	NUMBER_OF_INSTRUCTIONS

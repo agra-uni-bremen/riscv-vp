@@ -400,6 +400,16 @@ constexpr uint32_t CCSEAL_MASK = 0xfe00707f;
 constexpr uint32_t CCSEAL_ENCODING = 0x3e00005b;
 constexpr uint32_t CSEALENTRY_MASK = 0xfff0707f;
 constexpr uint32_t CSEALENTRY_ENCODING = 0xff10005b;
+
+//Pointer arithmetic
+constexpr uint32_t CMOVE_MASK = 0xfff0707f;
+constexpr uint32_t CMOVE_ENCODING = 0xfea0005b;
+
+//Pointer comparison
+constexpr uint32_t CTESTSUBSET_MASK = 0xfe00707f;
+constexpr uint32_t CTESTSUBSET_ENCODING = 0x4000005b;
+constexpr uint32_t CSETEQUALEXACT_MASK = 0xfe00707f;
+constexpr uint32_t CSETEQUALEXACT_ENCODING = 0x4200005b;
 /*spandan------------------------------------------------------------------*/
 
 #define MATCH_AND_RETURN_INSTR2(instr, result)                     \
@@ -706,6 +716,13 @@ std::array<const char *, Opcode::NUMBER_OF_INSTRUCTIONS> Opcode::mappingStr = {
 	"CCOPYTYPE",
 	"CCSEAL",
 	"CSEALENTRY",
+
+	//Pointer arithmetic
+	"CMOVE",
+
+	//Pointer comparison
+	"CTESTSUBSET",
+	"CSETEQUALEXACT",
 /*spandan-----------------------------------------------------*/
 };
 
@@ -840,6 +857,9 @@ Opcode::Type Opcode::getType(Opcode::Mapping mapping) {
 		case CCOPYTYPE:
 		case CCSEAL:
 		case CSEALENTRY:
+		case CMOVE:
+		case CTESTSUBSET:
+		case CSETEQUALEXACT:
 		/*spandan---------------------------------------------*/
 			return Type::R;
 		case JALR:
@@ -1092,6 +1112,18 @@ struct InstructionFactory {
 
 	static T CSEALENTRY(unsigned cd, unsigned cs1) {
 		return T(((cd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | ((0x11) << 20) | 91 | (0 << 12) | (127 << 25));
+	}
+
+	static T CMOVE(unsigned cd, unsigned cs1) {
+		return T(((cd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | ((0xa) << 20) | 91 | (0 << 12) | (127 << 25));
+	}
+
+	static T CTESTSUBSET(unsigned rd, unsigned cs1, unsigned cs2) {
+		return T(((rd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | ((cs2 & 0x1f) << 20) | 91 | (0 << 12) | ((0x20) << 25));
+	}
+
+	static T CSETEQUALEXACT(unsigned rd, unsigned cs1, unsigned cs2) {
+		return T(((rd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | ((cs2 & 0x1f) << 20) | 91 | (0 << 12) | ((0x21) << 25));
 	}
 /*spandan---------------------------------------------------------------------------------------------------------*/
 
@@ -1632,6 +1664,8 @@ Opcode::Mapping Instruction::decode_normal(Architecture arch) {
 									MATCH_AND_RETURN_INSTR(CCLEARTAG);
 								case RS2_SEALENTRY:
 									MATCH_AND_RETURN_INSTR(CSEALENTRY);
+								case RS2_MOVE:
+								MATCH_AND_RETURN_INSTR(CMOVE);
 							}
 							break;
 						
@@ -1673,6 +1707,12 @@ Opcode::Mapping Instruction::decode_normal(Architecture arch) {
 
 						case F7_CSEAL:
 							MATCH_AND_RETURN_INSTR(CCSEAL);
+
+						case F7_TESTSUBSET:
+							MATCH_AND_RETURN_INSTR(CTESTSUBSET);
+
+						case F7_SETEQUALEXACT:
+							MATCH_AND_RETURN_INSTR(CSETEQUALEXACT);
 					}
 					break;
 			}
