@@ -28,61 +28,9 @@
 #include <tlm_utils/tlm_quantumkeeper.h>
 #include <systemc>
 
-/*spandan--------------------------------------------------------------------*/
-//CHERI capability structure
-#define CAP_TOP 31
-#define CAP_BOT 0
-#define CAP_BE_TOP 1
-#define CAP_BE_BOT 0
-#define CAP_B_TOP 7
-#define CAP_B_BOT 2
-#define CAP_TE_TOP 9
-#define CAP_TE_BOT 8
-#define CAP_T_TOP 13
-#define CAP_T_BOT 10
-#define CAP_L7 14
-#define CAP_IE 15
-#define CAP_OTYPE_TOP 19
-#define CAP_OTYPE_BOT 16
-#define CAP_PERM_TOP 31
-#define CAP_PERM_BOT 20
-#define R_TOP 7
-#define R_BOT 5
-
-//CHERI conceptual constants
-#define ADDR_BITS 32
-#define REG_FIELD_LEN 5
-#define MAX_CAP_ADDR 0xF8000000  //Max value of top in 32 bits, max allocable address is 1 less
-#define MAX_CAP_OTYPE (0b1 << (CAP_OTYPE_TOP - CAP_OTYPE_BOT + 1)) //Max value of otype is 1 less than this
-#define E_MAX 25 //Max value of Exponent
-/*spandan--------------------------------------------------------------------*/
-
 namespace rv32 {
 
 /*spandan---------------------------------------------------------*/
-//CHERI otypes
-enum Otypes {
-	Unsealed = MAX_CAP_OTYPE - 1,
-	Sealed = Unsealed - 1,
-	Sentry = Unsealed - 2,
-};
-
-//CHERI hardware permissions
-enum Hardware_perms{
-	GLOBAL = 0,
-	PERMIT_EXECUTE,
-	PERMIT_LOAD,
-	PERMIT_STORE,
-	PERMIT_LOAD_CAP,
-	PERMIT_STORE_CAP,
-	PERMIT_STORE_LOCAL_CAP,
-	PERMIT_SEAL,
-	PERMIT_INVOKE,
-	PERMIT_UNSEAL,
-	PERMIT_ACC_SYS_REGS,
-	PERMIT_SET_CID,
-};
-
 //CHERI capability
 struct Capability {
 	uint32_t addr;

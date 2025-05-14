@@ -720,7 +720,7 @@ void ISS::exec_step() {
 
 			if ((cs1_tag) != (cs2_tag)) regs[instr.rd()] = 0b0;
 			else if (cs1_addr != cs2_addr) regs[instr.rd()] =  0b0;
-			else if (cs1_tag != cs2_tag) regs[instr.rd()] = 0b0;
+			else if (cs1_caps != cs2_caps) regs[instr.rd()] = 0b0;
 			else regs[instr.rd()] =  0b1;
 		}
 		break;

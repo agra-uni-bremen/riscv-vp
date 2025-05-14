@@ -9,7 +9,61 @@
 #include "core/common/trap.h"
 #include "util/common.h"
 
+/*spandan--------------------------------------------------------------------*/
+//CHERI capability structure
+#define CAP_TOP 31
+#define CAP_BOT 0
+#define CAP_BE_TOP 1
+#define CAP_BE_BOT 0
+#define CAP_B_TOP 7
+#define CAP_B_BOT 2
+#define CAP_TE_TOP 9
+#define CAP_TE_BOT 8
+#define CAP_T_TOP 13
+#define CAP_T_BOT 10
+#define CAP_L7 14
+#define CAP_IE 15
+#define CAP_OTYPE_TOP 19
+#define CAP_OTYPE_BOT 16
+#define CAP_PERM_TOP 31
+#define CAP_PERM_BOT 20
+#define R_TOP 7
+#define R_BOT 5
+
+//CHERI conceptual constants
+#define ADDR_BITS 32
+#define REG_FIELD_LEN 5
+#define MAX_CAP_ADDR 0xF8000000  //Max value of top in 32 bits, max allocable address is 1 less
+#define MAX_CAP_OTYPE (0b1 << (CAP_OTYPE_TOP - CAP_OTYPE_BOT + 1)) //Max value of otype is 1 less than this
+#define E_MAX 25 //Max value of Exponent
+/*spandan--------------------------------------------------------------------*/
+
 namespace rv32 {
+
+/*spandan--------------------------------------------------------------------*/
+//CHERI otypes
+enum Otypes {
+	Unsealed = MAX_CAP_OTYPE - 1,
+	Sealed = Unsealed - 1,
+	Sentry = Unsealed - 2,
+};
+
+//CHERI hardware permissions
+enum Hardware_perms{
+	GLOBAL = 0,
+	PERMIT_EXECUTE,
+	PERMIT_LOAD,
+	PERMIT_STORE,
+	PERMIT_LOAD_CAP,
+	PERMIT_STORE_CAP,
+	PERMIT_STORE_LOCAL_CAP,
+	PERMIT_SEAL,
+	PERMIT_INVOKE,
+	PERMIT_UNSEAL,
+	PERMIT_ACC_SYS_REGS,
+	PERMIT_SET_CID,
+};
+/*spandan--------------------------------------------------------------------*/
 
 constexpr unsigned FS_OFF = 0b00;
 constexpr unsigned FS_INITIAL = 0b01;
@@ -22,6 +76,13 @@ inline bool is_valid_privilege_level(PrivilegeLevel mode) {
 
 struct csr_32 {
 	uint32_t reg = 0;
+
+	/*spandan------------------------------------------------------------------*/
+	uint32_t cheri = (0b10000000000 << CAP_PERM_BOT) | (Unsealed << CAP_OTYPE_BOT) | (0b1 << CAP_IE) | \
+					 (0b1 << CAP_L7) | (0b1111 << CAP_T_BOT) | (0b10 << CAP_TE_BOT) | 0b1;
+
+	bool tag = false;
+	/*spandan------------------------------------------------------------------*/
 };
 
 struct csr_misa {
@@ -133,6 +194,13 @@ struct csr_mtvec {
 		} fields;
 	};
 
+	/*spandan------------------------------------------------------------------*/
+	uint32_t cheri = (0b111111111101 << CAP_PERM_BOT) | (Unsealed << CAP_OTYPE_BOT) | (0b1 << CAP_IE) | \
+					 (0b1 << CAP_L7) | (0b1111 << CAP_T_BOT) | (0b10 << CAP_TE_BOT) | 0b1;
+
+	bool tag = true;
+	/*spandan------------------------------------------------------------------*/
+
 	uint32_t get_base_address() {
 		return fields.base << 2;
 	}
@@ -198,6 +266,13 @@ struct csr_mepc {
 	union {
 		uint32_t reg = 0;
 	};
+
+	/*spandan------------------------------------------------------------------*/
+	uint32_t cheri = (0b111111111101 << CAP_PERM_BOT) | (Unsealed << CAP_OTYPE_BOT) | (0b1 << CAP_IE) | \
+					 (0b1 << CAP_L7) | (0b1111 << CAP_T_BOT) | (0b10 << CAP_TE_BOT) | 0b1;
+
+	bool tag = true;
+	/*spandan------------------------------------------------------------------*/
 };
 
 struct csr_mcause {
@@ -371,6 +446,7 @@ constexpr unsigned MEDELEG_ADDR = 0x302;
 constexpr unsigned MIDELEG_ADDR = 0x303;
 constexpr unsigned MIE_ADDR = 0x304;
 constexpr unsigned MTVEC_ADDR = 0x305;
+constexpr unsigned MTDC_ADDR = 0x7C5; //spandan
 constexpr unsigned MCOUNTEREN_ADDR = 0x306;
 constexpr unsigned MCOUNTINHIBIT_ADDR = 0x320;
 
@@ -408,6 +484,7 @@ constexpr unsigned SEDELEG_ADDR = 0x102;
 constexpr unsigned SIDELEG_ADDR = 0x103;
 constexpr unsigned SIE_ADDR = 0x104;
 constexpr unsigned STVEC_ADDR = 0x105;
+constexpr unsigned STDC_ADDR = 0x5C5; //spandan
 constexpr unsigned SCOUNTEREN_ADDR = 0x106;
 constexpr unsigned SSCRATCH_ADDR = 0x140;
 constexpr unsigned SEPC_ADDR = 0x141;
@@ -420,6 +497,7 @@ constexpr unsigned SATP_ADDR = 0x180;
 constexpr unsigned USTATUS_ADDR = 0x000;
 constexpr unsigned UIE_ADDR = 0x004;
 constexpr unsigned UTVEC_ADDR = 0x005;
+constexpr unsigned UTDC_ADDR = 0x805; //spandan
 constexpr unsigned USCRATCH_ADDR = 0x040;
 constexpr unsigned UEPC_ADDR = 0x041;
 constexpr unsigned UCAUSE_ADDR = 0x042;
@@ -599,6 +677,7 @@ struct csr_table {
 	csr_32 mideleg;
 	csr_mie mie;
 	csr_mtvec mtvec;
+	csr_32 mtdc; //spandan
 	csr_mcounteren mcounteren;
 	csr_mcountinhibit mcountinhibit;
 
@@ -617,6 +696,7 @@ struct csr_table {
 	csr_32 sedeleg;
 	csr_32 sideleg;
 	csr_mtvec stvec;
+	csr_32 stdc; //spandan
 	csr_mcounteren scounteren;
 	csr_32 sscratch;
 	csr_mepc sepc;
@@ -626,6 +706,7 @@ struct csr_table {
 
 	// user csrs (see above comment)
 	csr_mtvec utvec;
+	csr_32 utdc; //spandan
 	csr_32 uscratch;
 	csr_mepc uepc;
 	csr_mcause ucause;
@@ -662,6 +743,7 @@ struct csr_table {
 		register_mapping[MIDELEG_ADDR] = &mideleg.reg;
 		register_mapping[MIE_ADDR] = &mie.reg;
 		register_mapping[MTVEC_ADDR] = &mtvec.reg;
+		register_mapping[MTDC_ADDR] = &mtdc.reg; //spandan
 		register_mapping[MCOUNTEREN_ADDR] = &mcounteren.reg;
 		register_mapping[MCOUNTINHIBIT_ADDR] = &mcountinhibit.reg;
 
@@ -678,6 +760,7 @@ struct csr_table {
 		register_mapping[SEDELEG_ADDR] = &sedeleg.reg;
 		register_mapping[SIDELEG_ADDR] = &sideleg.reg;
 		register_mapping[STVEC_ADDR] = &stvec.reg;
+		register_mapping[STDC_ADDR] = &stdc.reg; //spandan
 		register_mapping[SCOUNTEREN_ADDR] = &scounteren.reg;
 		register_mapping[SSCRATCH_ADDR] = &sscratch.reg;
 		register_mapping[SEPC_ADDR] = &sepc.reg;
@@ -686,6 +769,7 @@ struct csr_table {
 		register_mapping[SATP_ADDR] = &satp.reg;
 
 		register_mapping[UTVEC_ADDR] = &utvec.reg;
+		register_mapping[UTDC_ADDR] = &utdc.reg; //spandan
 		register_mapping[USCRATCH_ADDR] = &uscratch.reg;
 		register_mapping[UEPC_ADDR] = &uepc.reg;
 		register_mapping[UCAUSE_ADDR] = &ucause.reg;
