@@ -2713,6 +2713,28 @@ void ISS::switch_to_trap_handler(PrivilegeLevel target_mode) {
 
 			if (csrs.mcause.fields.interrupt && csrs.mtvec.fields.mode == csr_mtvec::Mode::Vectored)
 				pc += 4 * csrs.mcause.fields.exception_code;
+
+/*spandan------------------------------------------------------*/
+			switch (csrs.mcause.fields.exception_code) {
+				case EXC_NONE: {
+					uint8_t reg_ident = BIT_SLICE( (csrs.mtval.reg), CAP_ID_TOP, CAP_ID_BOT);
+					std::string err_msg = "[ISS] " + regIdent.at(reg_ident) + " took CHERI exception code None";
+					throw std::runtime_error(err_msg);
+					break; 
+				}
+
+				case EXC_LENGTH_VIOLATE: {
+					uint8_t reg_ident = BIT_SLICE( (csrs.mtval.reg), CAP_ID_TOP, CAP_ID_BOT);
+					std::string err_msg = "[ISS] " + regIdent.at(reg_ident) + " took CHERI exception code Length Violation";
+					throw std::runtime_error(err_msg);
+					break;
+				}
+
+				default:
+					throw std::runtime_error("unknown CHERI exception " + std::to_string(csrs.mcause.fields.exception_code));
+			}
+				
+/*spandan------------------------------------------------------*/
 			break;
 
 		case SupervisorMode:

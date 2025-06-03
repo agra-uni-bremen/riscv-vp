@@ -29,6 +29,8 @@
 #define CAP_PERM_BOT 20
 #define R_TOP 7
 #define R_BOT 5
+#define CAP_ID_TOP 10
+#define CAP_ID_BOT 5
 
 //CHERI conceptual constants
 #define ADDR_BITS 32
@@ -62,6 +64,56 @@ enum Hardware_perms{
 	PERMIT_UNSEAL,
 	PERMIT_ACC_SYS_REGS,
 	PERMIT_SET_CID,
+};
+
+//CHERI capabilities
+inline const std::unordered_map<uint8_t, std::string> regIdent = {
+	{0, "x0"},
+	{1, "x1"},
+	{2, "x2"},
+	{3, "x3"},
+	{4, "x4"},
+	{5, "x5"},
+	{6, "x6"},
+	{7, "x7"},
+	{8, "x8"},
+	{9, "x9"},
+	{10, "x10"},
+	{11, "x11"},
+	{12, "x12"},
+	{13, "x13"},
+	{14, "x14"},
+	{15, "x15"},
+	{16, "x16"},
+	{17, "x17"},
+	{18, "x18"},
+	{19, "x19"},
+	{20, "x20"},
+	{21, "x21"},
+	{22, "x22"},
+	{23, "x23"},
+	{24, "x24"},
+	{25, "x25"},
+	{26, "x26"},
+	{27, "x27"},
+	{28, "x28"},
+	{29, "x29"},
+	{30, "x30"},
+	{31, "x31"},
+	{32, "PCC"},
+	{33, "DDC"},
+	{36, "UTCC"},
+	{37, "UTDC"},
+	{38, "UScratchC"},
+	{39, "UEPCC"},
+	{44, "STCC"},
+	{45, "STDC"},
+	{46, "SScratchC"},
+	{47, "SEPCC"},
+	{60, "MTCC"},
+	{61, "MTDC"},
+	{62, "MScratchC"},
+	{63, "MEPCC"},
 };
 /*spandan--------------------------------------------------------------------*/
 
