@@ -31,6 +31,8 @@
 #define R_BOT 5
 #define CAP_ID_TOP 10
 #define CAP_ID_BOT 5
+#define CAP_CAUSE_TOP 4
+#define CAP_CAUSE_BOT 0
 
 //CHERI conceptual constants
 #define ADDR_BITS 32
@@ -38,6 +40,7 @@
 #define MAX_CAP_ADDR 0xF8000000  //Max value of top in 32 bits, max allocable address is 1 less
 #define MAX_CAP_OTYPE (0b1 << (CAP_OTYPE_TOP - CAP_OTYPE_BOT + 1)) //Max value of otype is 1 less than this
 #define E_MAX 25 //Max value of Exponent
+#define MIN_INSTR_BYTES 4 //Considering 32 bit instructions only
 /*spandan--------------------------------------------------------------------*/
 
 namespace rv32 {
@@ -67,7 +70,7 @@ enum Hardware_perms{
 };
 
 //CHERI capabilities
-inline const std::unordered_map<uint8_t, std::string> regIdent = {
+const std::unordered_map<uint8_t, std::string> regIdent = {
 	{0, "x0"},
 	{1, "x1"},
 	{2, "x2"},
@@ -125,6 +128,89 @@ constexpr unsigned FS_DIRTY = 0b11;
 inline bool is_valid_privilege_level(PrivilegeLevel mode) {
 	return mode == MachineMode || mode == SupervisorMode || mode == UserMode;
 }
+
+/*spandan--------------------------------------------------------------------*/
+inline void cheri_exceptions(unsigned exceptioncode, uint32_t xtval) {
+	uint8_t reg_ident = BIT_SLICE( (xtval), CAP_ID_TOP, CAP_ID_BOT);
+	auto iter = regIdent.find(reg_ident);
+	std::string err_msg;
+
+	if (iter != regIdent.end()) {
+		switch (exceptioncode) {
+			case EXC_NONE:
+				err_msg = "[ISS] " + iter->second + " took CHERI exception code None";
+				break; 
+
+			case EXC_LENGTH_VIOLATE:
+				err_msg = "[ISS] " + iter->second + " took CHERI exception code Length Violation";
+				break;
+
+			case EXC_TAG_VIOLATE: 
+				err_msg = "[ISS] " + iter->second + " took CHERI exception code Tag Violation";
+				break;
+
+			case EXC_SEAL_VIOLATE: 
+				err_msg = "[ISS] " + iter->second + " took CHERI exception code Seal Violation";
+				break;
+
+			case EXC_TYPE_VIOLATE: 
+				err_msg = "[ISS] " + iter->second + " took CHERI exception code Type Violation";
+				break;
+
+			case EXC_SOFT_PERM_VIOLATE: 
+				err_msg = "[ISS] " + iter->second + " took CHERI exception code Length Violation";
+				break;
+
+			case EXC_GLOBAL_VIOLATE: 
+				err_msg = "[ISS] " + iter->second + " took CHERI exception code Global Violation";
+				break;
+
+			case EXC_PERM_EXECUTE_VIOLATE: 
+				err_msg = "[ISS] " + iter->second + " took CHERI exception code Execution Permission Violation";
+				break;
+
+			case EXC_PERM_LOAD_VIOLATE: 
+				err_msg = "[ISS] " + iter->second + " took CHERI exception code Load Permission Violation";
+				break;
+
+			case EXC_PERM_STORE_VIOLATE: 
+				err_msg = "[ISS] " + iter->second + " took CHERI exception code Store Permission Violation";
+				break;
+
+			case EXC_PERM_LOAD_CAP_VIOLATE: 
+				err_msg = "[ISS] " + iter->second + " took CHERI exception code Load Capability Permission Violation";
+				break;
+
+			case EXC_PERM_STORE_CAP_VIOLATE: 
+				err_msg = "[ISS] " + iter->second + " took CHERI exception code Store Capability Permission Violation";
+				break;
+
+			case EXC_PERM_STORE_LOCAL_CAP_VIOLATE: 
+				err_msg = "[ISS] " + iter->second + " took CHERI exception code Store Local Capability Permission Violation";
+				break;
+
+			case EXC_PERM_ASR_VIOLATE: 
+				err_msg = "[ISS] " + iter->second + " took CHERI exception code Access System Register Permission Violation";
+				break;
+
+			case EXC_PERM_INVOKE_VIOLATE: 
+				err_msg = "[ISS] " + iter->second + " took CHERI exception code Invoke Permission Violation";
+				break;
+
+			case EXC_PERM_SET_CID_VIOLATE: 
+				err_msg = "[ISS] " + iter->second + " took CHERI exception code Set CID Permission Violation";
+				break;
+
+			default:
+				err_msg = "unknown CHERI exception code: " + std::to_string(exceptioncode);
+		}
+	}
+
+	else err_msg = "[ISS] Unknown register took CHERI exception code: " + std::to_string(exceptioncode);
+
+	throw std::runtime_error(err_msg);
+}
+/*spandan--------------------------------------------------------------------*/
 
 struct csr_32 {
 	uint32_t reg = 0;

@@ -247,6 +247,7 @@ enum Parts {
 	RS2_CLEARTAG = 0xb,
 	RS2_SEALENTRY = 0x11,
 	RS2_MOVE = 0xa,
+	RS2_JALRCAP = 0xc,
 
 	F7_SEAL = 0xb,
 	F7_UNSEAL = 0xc,
@@ -491,6 +492,7 @@ enum Mapping {
 	CMOVE,
 	CTESTSUBSET,
 	CSETEQUALEXACT,
+	JALRCAP,
 /*spandan-----------------------------*/
 
 	NUMBER_OF_INSTRUCTIONS

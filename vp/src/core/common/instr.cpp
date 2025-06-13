@@ -410,6 +410,10 @@ constexpr uint32_t CTESTSUBSET_MASK = 0xfe00707f;
 constexpr uint32_t CTESTSUBSET_ENCODING = 0x4000005b;
 constexpr uint32_t CSETEQUALEXACT_MASK = 0xfe00707f;
 constexpr uint32_t CSETEQUALEXACT_ENCODING = 0x4200005b;
+
+//Control flow
+constexpr uint32_t JALRCAP_MASK = 0xfff0707f;
+constexpr uint32_t JALRCAP_ENCODING = 0xfec0005b;
 /*spandan------------------------------------------------------------------*/
 
 #define MATCH_AND_RETURN_INSTR2(instr, result)                     \
@@ -723,6 +727,9 @@ std::array<const char *, Opcode::NUMBER_OF_INSTRUCTIONS> Opcode::mappingStr = {
 	//Pointer comparison
 	"CTESTSUBSET",
 	"CSETEQUALEXACT",
+
+	//Control flow
+	"JALRCAP",
 /*spandan-----------------------------------------------------*/
 };
 
@@ -860,6 +867,7 @@ Opcode::Type Opcode::getType(Opcode::Mapping mapping) {
 		case CMOVE:
 		case CTESTSUBSET:
 		case CSETEQUALEXACT:
+		case JALRCAP:
 		/*spandan---------------------------------------------*/
 			return Type::R;
 		case JALR:
@@ -1124,6 +1132,10 @@ struct InstructionFactory {
 
 	static T CSETEQUALEXACT(unsigned rd, unsigned cs1, unsigned cs2) {
 		return T(((rd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | ((cs2 & 0x1f) << 20) | 91 | (0 << 12) | ((0x21) << 25));
+	}
+
+	static T JALRCAP(unsigned cd, unsigned cs1) {
+		return T(((cd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | ((0xc) << 20) | 91 | (0 << 12) | ((0x7f) << 25));
 	}
 /*spandan---------------------------------------------------------------------------------------------------------*/
 
@@ -1665,7 +1677,9 @@ Opcode::Mapping Instruction::decode_normal(Architecture arch) {
 								case RS2_SEALENTRY:
 									MATCH_AND_RETURN_INSTR(CSEALENTRY);
 								case RS2_MOVE:
-								MATCH_AND_RETURN_INSTR(CMOVE);
+									MATCH_AND_RETURN_INSTR(CMOVE);
+								case RS2_JALRCAP:
+									MATCH_AND_RETURN_INSTR(JALRCAP);
 							}
 							break;
 						

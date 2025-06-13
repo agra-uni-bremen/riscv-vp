@@ -792,6 +792,44 @@ void ISS::exec_step() {
 			regs[instr.rd()] = link;
 		} break;
 
+/*spandan-----------------------------------------------------*/
+		case Opcode::JALRCAP: {
+			Capability cs1, cd;
+
+			auto link = pc;
+			auto clink = cpc;
+			bool link_tag = pc_tag;
+			pc = (regs[instr.rs1()]) & ~1;
+
+			cs1.addr = (regs[instr.rs1()]) & ~1;
+			cs1.caps = regs.cheri[instr.rs1()];
+			cs1.tag = (BIT_SINGLE( (regs.tags), (instr.rs1()) ) > 0);
+			uint8_t cs1_otype = BIT_SLICE( (cs1.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT);
+
+			trap_check_pc_alignment();
+			check_jalr_exceptions((RS1), cs1, 0);
+
+			bool fast_rep_check;
+			cd.addr = static_cast<uint32_t>(link);
+			cd.caps = clink;
+			uint8_t cd_otype = BIT_SLICE((cd.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT); 
+			
+			assert( (cd_otype == Unsealed) && "Link capability should always be unsealed" );
+			fast_rep_check = set_offset(cd, 0, false);
+			assert( (fast_rep_check) && "Link capability should always be representable" );
+			
+			regs[instr.rd()] = (cd.addr);
+			regs.cheri[instr.rd()] = replace_bits(cd.caps, CAP_OTYPE_BOT, CAP_OTYPE_TOP, Sentry);
+			if (link_tag) regs.tags = SET_BIT( (regs.tags), (instr.rd()) );
+			else regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+
+			if (cs1_otype == Sentry) cpc = replace_bits( (cs1.caps), CAP_OTYPE_BOT, CAP_OTYPE_TOP, Unsealed );
+			else cpc = cs1.caps;
+
+			pc_tag = cs1.tag;
+		} break;
+/*spandan-----------------------------------------------------*/
+
 		case Opcode::SB: {
 			uint32_t addr = regs[instr.rs1()] + instr.S_imm();
 			mem->store_byte(addr, regs[instr.rs2()]);
@@ -2088,6 +2126,16 @@ uint32_t ISS::get_len(uint32_t addr, uint32_t caps) {
 }
 
 
+//Replace certain bits of a register with a fixed value
+uint32_t ISS::replace_bits(uint32_t source, uint8_t from, uint8_t to, uint32_t replacement) {
+	uint32_t replaced = source & REPLACEMENT_MASK(from, to);
+	uint32_t replacement_match = BIT_RANGE( ((replacement) << from), to, from );
+	replaced |= replacement_match;
+
+	return (replaced);
+}
+
+
 //Does not exactly set the address. Mainly does the fast rep check
 bool ISS::set_offset(Capability cs1, int64_t rs2, bool setoffset) {
 	uint8_t E, Amid, B_4_0, R, Imid, diff;
@@ -2336,6 +2384,7 @@ SetBound_Ret ISS::set_bounds(Capability cs, uint32_t len, SetBound_flag choice) 
 }
 
 
+//Builds a capability from cs2 with cs1 acting as authority
 Capability ISS::build_cap(Capability cs1, Capability cs2) {
 	Capability requestedCap, cs;
 	SetBound_Ret final;
@@ -2399,6 +2448,38 @@ Capability ISS::build_cap(Capability cs1, Capability cs2) {
 	else {
 		requestedCap.tag = 0;
 		return (requestedCap);
+	}
+}
+
+
+//Raise trap for CJALR exceptions
+void ISS::check_jalr_exceptions(uint32_t regnum, Capability cs1, uint32_t imm) {
+	uint32_t xtval_reg = replace_bits( (csrs.mtval.reg), CAP_ID_BOT, CAP_ID_TOP, regnum);
+	uint32_t cs1_perms = BIT_SLICE( (cs1.caps), CAP_PERM_TOP, CAP_PERM_BOT);
+	uint32_t cs1_base = get_base((cs1.addr), (cs1.caps));
+	uint32_t cs1_top = get_top((cs1.addr), (cs1.caps));
+	uint8_t cs1_otype = BIT_SLICE( (cs1.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT );
+
+	if (not(cs1.tag)) {
+		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_TAG_VIOLATE);
+		raise_trap(EXC_TAG_VIOLATE, xtval_reg);
+	}
+	else if ( (cs1_otype != Unsealed) && ((cs1_otype != Sentry) || (imm != 0x0)) ) {
+		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_SEAL_VIOLATE);
+		raise_trap(EXC_SEAL_VIOLATE, xtval_reg);
+	}
+	else if (BIT_SINGLE(cs1_perms, PERMIT_EXECUTE) == 0) {
+		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_EXECUTE_VIOLATE);
+		raise_trap(EXC_PERM_EXECUTE_VIOLATE, xtval_reg);
+	}
+	//Assuming no pcc relocation
+	else if ( ((cs1.addr) + imm) < cs1_base ){
+		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
+		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
+	}
+	else if ( ((cs1.addr) + imm + MIN_INSTR_BYTES) > cs1_top ) {
+		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
+		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
 	}
 }
 /*spandan------------------------------------------------------------------*/
@@ -2711,30 +2792,14 @@ void ISS::switch_to_trap_handler(PrivilegeLevel target_mode) {
 				}
 			}
 
+		/*spandan------------------------------------------------------*/
+			//Check CHERI exceptions
+			cheri_exceptions(csrs.mcause.fields.exception_code, csrs.mtval.reg);		
+		/*spandan------------------------------------------------------*/
+
 			if (csrs.mcause.fields.interrupt && csrs.mtvec.fields.mode == csr_mtvec::Mode::Vectored)
 				pc += 4 * csrs.mcause.fields.exception_code;
 
-/*spandan------------------------------------------------------*/
-			switch (csrs.mcause.fields.exception_code) {
-				case EXC_NONE: {
-					uint8_t reg_ident = BIT_SLICE( (csrs.mtval.reg), CAP_ID_TOP, CAP_ID_BOT);
-					std::string err_msg = "[ISS] " + regIdent.at(reg_ident) + " took CHERI exception code None";
-					throw std::runtime_error(err_msg);
-					break; 
-				}
-
-				case EXC_LENGTH_VIOLATE: {
-					uint8_t reg_ident = BIT_SLICE( (csrs.mtval.reg), CAP_ID_TOP, CAP_ID_BOT);
-					std::string err_msg = "[ISS] " + regIdent.at(reg_ident) + " took CHERI exception code Length Violation";
-					throw std::runtime_error(err_msg);
-					break;
-				}
-
-				default:
-					throw std::runtime_error("unknown CHERI exception " + std::to_string(csrs.mcause.fields.exception_code));
-			}
-				
-/*spandan------------------------------------------------------*/
 			break;
 
 		case SupervisorMode:
@@ -2747,6 +2812,11 @@ void ISS::switch_to_trap_handler(PrivilegeLevel target_mode) {
 			csrs.mstatus.fields.spp = pp;
 
 			pc = csrs.stvec.get_base_address();
+
+		/*spandan------------------------------------------------------*/
+			//Check CHERI exceptions
+			cheri_exceptions(csrs.scause.fields.exception_code, csrs.stval.reg);		
+		/*spandan------------------------------------------------------*/
 
 			if (csrs.scause.fields.interrupt && csrs.stvec.fields.mode == csr_mtvec::Mode::Vectored)
 				pc += 4 * csrs.scause.fields.exception_code;
@@ -2761,6 +2831,11 @@ void ISS::switch_to_trap_handler(PrivilegeLevel target_mode) {
 			csrs.mstatus.fields.uie = 0;
 
 			pc = csrs.utvec.get_base_address();
+
+		/*spandan------------------------------------------------------*/
+			//Check CHERI exceptions
+			cheri_exceptions(csrs.ucause.fields.exception_code, csrs.utval.reg);		
+		/*spandan------------------------------------------------------*/
 
 			if (csrs.ucause.fields.interrupt && csrs.utvec.fields.mode == csr_mtvec::Mode::Vectored)
 				pc += 4 * csrs.ucause.fields.exception_code;
@@ -2852,14 +2927,14 @@ void ISS::show() {
 	std::cout << "=[ core : " << csrs.mhartid.reg << " ]===========================" << std::endl;
 	std::cout << "simulation time: " << sc_core::sc_time_stamp() << std::endl;
 	regs.show();
-	std::cout << "ddc = " << std::hex << pc << std::endl; //spandan
+	//std::cout << "ddc = " << std::hex << pc << std::endl; //spandan
 /*spandan------------------------------------------------------*/
-	std::cout << "pcc = " << std::hex << pcc; 
-	std::cout << "\tcpcc = " << std::hex << cpcc << std::endl;
-	std::cout << "pre_ddc = " << std::hex << pre_ddc; 
-	std::cout << "\tcpre_ddc = " << std::hex << cpre_ddc << std::endl;
-	std::cout << "pre_pcc = " << std::hex << pre_pcc; 
-	std::cout << "\tcpre_pcc = " << std::hex << cpre_pcc << std::endl;
+	std::cout << "pcc = " << std::hex << pc; 
+	std::cout << "\tcpcc = " << std::hex << cpc << std::endl;
+	std::cout << "ddc = " << std::hex << pre_ddc; 
+	std::cout << "\tcddc = " << std::hex << cpre_ddc << std::endl;
+	std::cout << "last_pc = " << std::hex << last_pc; 
+	std::cout << "\tclast_pc = " << std::hex << clast_pc << std::endl;
 /*spandan------------------------------------------------------*/
 	std::cout << "num-instr = " << std::dec << csrs.instret.reg << std::endl;
 }
