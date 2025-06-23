@@ -85,7 +85,7 @@ class MemoryDMI {
 						break;
 					}
 				}
-				if (val) ( (*(mem + (root_byte_addr - start))) & (~(root_bit_mask)) );
+				if (val) (*(mem + (root_byte_addr - start))) &= (~(root_bit_mask));
 			}
 		}
 		else //if root bit is 0

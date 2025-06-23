@@ -268,7 +268,10 @@ struct ISS : public external_interrupt_target, public clint_interrupt_target, pu
 	bool cap_inbounds(Capability cs);
 	SetBound_Ret set_bounds(Capability cs, uint32_t len, SetBound_flag choice);
 	Capability build_cap(Capability cs1, Capability cs2);
-	void check_jalr_exceptions(uint32_t regnum, Capability cs1, uint32_t imm);
+	Capability get_scr(uint8_t scr);
+	void set_scr(uint8_t scr, Capability cs);
+	void check_jalr_exceptions(uint32_t regnum, Capability cs1, int32_t imm);
+	void check_invoke_exceptions(uint32_t regnum1, uint32_t regnum2, Capability cs1, Capability cs2);
 	/*spandan------------------------------------------------------------*/
 
     uint64_t get_progam_counter(void) override;

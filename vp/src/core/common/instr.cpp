@@ -414,6 +414,24 @@ constexpr uint32_t CSETEQUALEXACT_ENCODING = 0x4200005b;
 //Control flow
 constexpr uint32_t JALRCAP_MASK = 0xfff0707f;
 constexpr uint32_t JALRCAP_ENCODING = 0xfec0005b;
+constexpr uint32_t JALRPCC_MASK = 0xfff0707f;
+constexpr uint32_t JALRPCC_ENCODING = 0xff40005b;
+constexpr uint32_t CINVOKE_MASK = 0xfe007fff;
+constexpr uint32_t CINVOKE_ENCODING = 0xfc0000db;
+
+//SCR access
+constexpr uint32_t CSPECIALRW_MASK = 0xfe00707f;
+constexpr uint32_t CSPECIALRW_ENCODING = 0x200005b;
+
+//Fast register clearing
+constexpr uint32_t CCLEAR_MASK = 0xfff0707f;
+constexpr uint32_t CCLEAR_ENCODING = 0xfee0005b;
+
+//Compressed capability precision
+constexpr uint32_t CROUNDREPLEN_MASK = 0xfff0707f;
+constexpr uint32_t CROUNDREPLEN_ENCODING = 0xfe80005b;
+constexpr uint32_t CREPALIGNMASK_MASK = 0xfff0707f;
+constexpr uint32_t CREPALIGNMASK_ENCODING = 0xfe90005b;
 /*spandan------------------------------------------------------------------*/
 
 #define MATCH_AND_RETURN_INSTR2(instr, result)                     \
@@ -730,6 +748,18 @@ std::array<const char *, Opcode::NUMBER_OF_INSTRUCTIONS> Opcode::mappingStr = {
 
 	//Control flow
 	"JALRCAP",
+	"JALRPCC",
+	"CINVOKE",
+
+	//SCR access
+	"CSPECIALRW",
+
+	//Fast register clear
+	"CCLEAR",
+
+	//Compressed capability precision
+	"CROUNDREPLEN",
+	"CREPALIGNMASK",
 /*spandan-----------------------------------------------------*/
 };
 
@@ -868,6 +898,12 @@ Opcode::Type Opcode::getType(Opcode::Mapping mapping) {
 		case CTESTSUBSET:
 		case CSETEQUALEXACT:
 		case JALRCAP:
+		case JALRPCC:
+		case CINVOKE:
+		case CSPECIALRW:
+		case CCLEAR:
+		case CROUNDREPLEN:
+		case CREPALIGNMASK:
 		/*spandan---------------------------------------------*/
 			return Type::R;
 		case JALR:
@@ -1136,6 +1172,30 @@ struct InstructionFactory {
 
 	static T JALRCAP(unsigned cd, unsigned cs1) {
 		return T(((cd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | ((0xc) << 20) | 91 | (0 << 12) | ((0x7f) << 25));
+	}
+
+	static T JALRPCC(unsigned rd, unsigned rs1) {
+		return T(((rd & 0x1f) << 7) | ((rs1 & 0x1f) << 15) | ((0x14) << 20) | 91 | (0 << 12) | ((0x7f) << 25));
+	}
+
+	static T CINVOKE(unsigned cs1, unsigned cs2) {
+		return T((0x1 << 7) | ((cs1 & 0x1f) << 15) | ((cs2 & 0x1f) << 20) | 91 | (0 << 12) | ((0x7e) << 25));
+	}
+
+	static T CSPECIALRW(unsigned cd, unsigned cs1, unsigned scr) {
+		return T(((cd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | ((scr & 0x1f) << 20) | 91 | (0 << 12) | ((0x1) << 25));
+	}
+
+	static T CCLEAR(unsigned q, unsigned m_upper, unsigned m_lower) {
+		return T(((m_lower & 0x1f) << 7) | ((m_upper & 0x7) << 15) | ((q & 0x3) << 18) | ((0xe) << 20) | 91 | (0 << 12) | ((0x7f) << 25));
+	}
+
+	static T CROUNDREPLEN(unsigned rd, unsigned rs1) {
+		return T(((rd & 0x1f) << 7) | ((rs1 & 0x1f) << 15) | ((0x8) << 20) | 91 | (0 << 12) | ((0x7f) << 25));
+	}
+
+	static T CREPALIGNMASK(unsigned rd, unsigned rs1) {
+		return T(((rd & 0x1f) << 7) | ((rs1 & 0x1f) << 15) | ((0x9) << 20) | 91 | (0 << 12) | ((0x7f) << 25));
 	}
 /*spandan---------------------------------------------------------------------------------------------------------*/
 
@@ -1680,8 +1740,26 @@ Opcode::Mapping Instruction::decode_normal(Architecture arch) {
 									MATCH_AND_RETURN_INSTR(CMOVE);
 								case RS2_JALRCAP:
 									MATCH_AND_RETURN_INSTR(JALRCAP);
+								case RS2_JALRPCC:
+									MATCH_AND_RETURN_INSTR(JALRPCC);
+								case RS2_CLEAR:
+									MATCH_AND_RETURN_INSTR(CCLEAR);
+								case RS2_RRL:
+									MATCH_AND_RETURN_INSTR(CROUNDREPLEN);
+								case RS2_RAM:
+									MATCH_AND_RETURN_INSTR(CREPALIGNMASK);
 							}
 							break;
+						
+						case F7_INVOKE:
+							switch (instr.inspectd()) {
+								case RD_INVOKE:
+									MATCH_AND_RETURN_INSTR(CINVOKE);
+							}
+							break;
+
+						case F7_SPECIALRW:
+							MATCH_AND_RETURN_INSTR(CSPECIALRW);
 						
 						case F7_SEAL:
 							MATCH_AND_RETURN_INSTR(CSEAL);

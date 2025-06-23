@@ -232,8 +232,11 @@ enum Parts {
 /*spandan-----------------------------------------*/	
 	//reserved opcodes for CHERI
 	OP_CHERI = 0b1011011,
-	F7_INSPECT = 0b1111111,
 	F3_INSPECT = 0b000,
+	F7_INSPECT = 0b1111111,
+	F7_INVOKE = 0x7e,
+	F7_SPECIALRW = 0x1,
+
 	RS2_CGETPERM = 0x0,
 	RS2_CGETTYPE = 0x1,
 	RS2_CGETBASE = 0x2,
@@ -248,6 +251,11 @@ enum Parts {
 	RS2_SEALENTRY = 0x11,
 	RS2_MOVE = 0xa,
 	RS2_JALRCAP = 0xc,
+	RS2_JALRPCC = 0x14,
+	RS2_CLEAR = 0xe,
+	RS2_RRL = 0x8,
+	RS2_RAM = 0x9,
+	RD_INVOKE = 0x1,
 
 	F7_SEAL = 0xb,
 	F7_UNSEAL = 0xc,
@@ -493,6 +501,12 @@ enum Mapping {
 	CTESTSUBSET,
 	CSETEQUALEXACT,
 	JALRCAP,
+	JALRPCC,
+	CINVOKE,
+	CSPECIALRW,
+	CCLEAR,
+	CROUNDREPLEN,
+	CREPALIGNMASK,
 /*spandan-----------------------------*/
 
 	NUMBER_OF_INSTRUCTIONS
@@ -619,6 +633,22 @@ struct Instruction {
 /*spandan-----------------------------------------------*/
 	inline int32_t inspect2() {
 		return (BIT_RANGE(instr, 24, 20) >> 20);
+	}
+
+	inline int32_t inspectd() {
+		return (BIT_RANGE(instr, 11, 7) >> 7);
+	}
+
+	inline uint8_t q() {
+		return (BIT_SLICE(instr, 19, 18));
+	}
+
+	inline uint8_t m_upper() {
+		return (BIT_SLICE(instr, 17, 15));
+	}
+
+	inline uint8_t m_lower() {
+		return (BIT_SLICE(instr, 11, 7));
 	}
 /*spandan-----------------------------------------------*/
 

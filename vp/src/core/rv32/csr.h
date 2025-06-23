@@ -118,6 +118,38 @@ const std::unordered_map<uint8_t, std::string> regIdent = {
 	{62, "MScratchC"},
 	{63, "MEPCC"},
 };
+
+//scr mapping
+const std::unordered_map<uint8_t, std::tuple<bool, bool, PrivilegeLevel, bool>> scr_map = {
+	{0, std::make_tuple(true, true, UserMode, false)},
+	{1, std::make_tuple(true, false, UserMode, false)},
+	{4, std::make_tuple(true, false, UserMode, true)},
+	{5, std::make_tuple(true, false, UserMode, true)},
+	{6, std::make_tuple(true, false, UserMode, true)},
+	{7, std::make_tuple(true, false, UserMode, true)},
+	{12, std::make_tuple(true, false, SupervisorMode, true)},
+	{13, std::make_tuple(true, false, SupervisorMode, true)},
+	{14, std::make_tuple(true, false, SupervisorMode, true)},
+	{15, std::make_tuple(true, false, SupervisorMode, true)},
+	{28, std::make_tuple(true, false, MachineMode, true)},
+	{29, std::make_tuple(true, false, MachineMode, true)},
+	{30, std::make_tuple(true, false, MachineMode, true)},
+	{31, std::make_tuple(true, false, MachineMode, true)},
+};
+
+inline uint32_t scr_map_call(uint8_t key, uint8_t valuepos) {
+	auto it = scr_map.find(key);
+	if (it != scr_map.end()) {
+		switch (valuepos) {
+			case 0: return (std::get<0>(it->second));
+			case 1: return (std::get<1>(it->second));
+			case 2: return (std::get<2>(it->second));
+			case 3: return (std::get<3>(it->second));
+			default: throw std::runtime_error("scr_map index out of range");
+		}
+	}
+	else return (0);
+}
 /*spandan--------------------------------------------------------------------*/
 
 constexpr unsigned FS_OFF = 0b00;

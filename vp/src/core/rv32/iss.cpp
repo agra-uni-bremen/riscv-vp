@@ -692,11 +692,11 @@ void ISS::exec_step() {
 			cs1_top = get_top(cs1.addr, cs1.caps);
 			cs2_top = get_top(cs2.addr, cs2.caps);
 
-			cs1_perms = BIT_SLICE( (cs1.caps), CAP_PERM_TOP, CAP_PERM_BOT);
-			cs2_perms = BIT_SLICE( (cs2.caps), CAP_PERM_TOP, CAP_PERM_BOT);
+			cs1_perms = BIT_SLICE( (cs1.caps), CAP_PERM_TOP, CAP_PERM_BOT );
+			cs2_perms = BIT_SLICE( (cs2.caps), CAP_PERM_TOP, CAP_PERM_BOT );
 
-			cs1_otype = BIT_SLICE( (cs1.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT);
-			cs2_otype = BIT_SLICE( (cs2.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT);
+			cs1_otype = BIT_SLICE( (cs1.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT );
+			cs2_otype = BIT_SLICE( (cs2.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT );
 
 			if ((cs1.tag) != (cs2.tag)) regs[instr.rd()] = 0b0;
 			else if (cs1_otype != cs2_otype) regs[instr.rd()] = 0b0; //distinct otype means unordered
@@ -724,6 +724,68 @@ void ISS::exec_step() {
 			else regs[instr.rd()] =  0b1;
 		}
 		break;
+
+
+		case Opcode::CCLEAR: {
+			uint8_t q = instr.q();
+			uint8_t m_upper = instr.m_upper();
+			uint8_t m_lower = instr.m_lower();
+
+			uint8_t m = (static_cast<uint8_t>(m_upper) << 5) | m_lower;
+			for (int i=0; i<8; i++){
+				if (BIT_SINGLE(m, i) > 0) {
+					if ((q == 0) && (i == 0)) {
+						pre_ddc = 0;
+						cpre_ddc = 0;
+						cpre_ddc |= ((Unsealed << CAP_OTYPE_BOT) | (0b1 << CAP_IE) | \
+						(0b1 << CAP_L7) | (0b1111 << CAP_T_BOT) | (0b10 << CAP_TE_BOT) | 0b1);
+						pre_ddc_tag = 0;
+					}
+					else {
+						uint8_t regnum = 8*q + i;
+						regs[regnum] = 0;
+						regs.cheri[regnum] = 0;
+						regs.cheri[regnum] |= ((Unsealed << CAP_OTYPE_BOT) | (0b1 << CAP_IE) | \
+						(0b1 << CAP_L7) | (0b1111 << CAP_T_BOT) | (0b10 << CAP_TE_BOT) | 0b1);
+						regs.tags = UNSET_BIT( (regs.tags), regnum );
+					}
+				}
+			}
+		} break;
+
+
+		case Opcode::CROUNDREPLEN: {
+			Capability cs;
+			SetBound_Ret final;
+			SetBound_flag choice;
+
+			cs.addr = pre_ddc;
+			cs.caps = cpre_ddc;
+			cs.tag = pre_ddc_tag;
+			uint32_t newlen = ((uint32_t)regs[instr.rs1()]);
+
+			choice.len = true;
+			final = set_bounds(cs, newlen, choice);
+
+			regs[instr.rd()] = final.newlen;
+		} break;
+
+
+		case Opcode::CREPALIGNMASK: {
+			Capability cs;
+			SetBound_Ret final;
+			SetBound_flag choice;
+
+			cs.addr = pre_ddc;
+			cs.caps = cpre_ddc;
+			cs.tag = pre_ddc_tag;
+			uint32_t newlen = ((uint32_t)regs[instr.rs1()]);
+
+			choice.mask = true;
+			final = set_bounds(cs, newlen, choice);
+
+			regs[instr.rd()] = final.baseMask;
+		} break;
 /*spandan--------------------------------------------------------------------*/
 
 		case Opcode::SLL:
@@ -799,9 +861,9 @@ void ISS::exec_step() {
 			auto link = pc;
 			auto clink = cpc;
 			bool link_tag = pc_tag;
-			pc = (regs[instr.rs1()]) & ~1;
+			pc = static_cast<uint32_t>(regs[instr.rs1()]) & ~1;
 
-			cs1.addr = (regs[instr.rs1()]) & ~1;
+			cs1.addr = static_cast<uint32_t>(regs[instr.rs1()]) & ~1;
 			cs1.caps = regs.cheri[instr.rs1()];
 			cs1.tag = (BIT_SINGLE( (regs.tags), (instr.rs1()) ) > 0);
 			uint8_t cs1_otype = BIT_SLICE( (cs1.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT);
@@ -810,7 +872,7 @@ void ISS::exec_step() {
 			check_jalr_exceptions((RS1), cs1, 0);
 
 			bool fast_rep_check;
-			cd.addr = static_cast<uint32_t>(link);
+			cd.addr = link;
 			cd.caps = clink;
 			uint8_t cd_otype = BIT_SLICE((cd.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT); 
 			
@@ -826,6 +888,52 @@ void ISS::exec_step() {
 			if (cs1_otype == Sentry) cpc = replace_bits( (cs1.caps), CAP_OTYPE_BOT, CAP_OTYPE_TOP, Unsealed );
 			else cpc = cs1.caps;
 
+			pc_tag = cs1.tag;
+		} break;
+
+		case Opcode::JALRPCC: {
+			Capability cs1;
+
+			auto link = pc;
+			auto clink = cpc;
+			bool link_tag = pc_tag;
+			uint32_t link_base = get_base(link, clink);
+			int32_t link_offset = static_cast<int32_t>(static_cast<int64_t>(link) - static_cast<int64_t>(link_base));
+
+			cs1.addr = link_base;
+			cs1.caps = clink;
+			cs1.tag = link_tag;
+			int32_t offset = regs[instr.rs1()];
+
+			//If PCC raises exception with offset rs1
+			check_jalr_exceptions(32, cs1, offset);
+			pc = static_cast<uint32_t>(static_cast<int64_t>(link_base) + offset) & ~1;
+			trap_check_pc_alignment();
+			
+			regs[instr.rd()] = link_offset;
+		} break;
+
+		case Opcode::CINVOKE: {
+			Capability cs1, cs2;
+
+			cs1.addr = static_cast<uint32_t>(regs[instr.rs1()]);
+			cs1.caps = regs.cheri[instr.rs1()];
+			cs1.tag = (BIT_SINGLE( (regs.tags), (instr.rs1()) ) > 0);
+
+			cs2.addr = static_cast<uint32_t>(regs[instr.rs2()]);
+			cs2.caps = regs.cheri[instr.rs2()];
+			cs2.tag = (BIT_SINGLE( (regs.tags), (instr.rs2()) ) > 0);
+
+			check_invoke_exceptions((RS1), (RS2), cs1, cs2);
+			pc = (cs1.addr) & ~1;
+			trap_check_pc_alignment();
+
+			regs[31] = cs2.addr;
+			regs.cheri[31] = replace_bits((cs2.caps), CAP_OTYPE_BOT, CAP_OTYPE_TOP, Unsealed);
+			if (cs2.tag) regs.tags = SET_BIT( (regs.tags), 31 );
+			else regs.tags = UNSET_BIT( (regs.tags), 31 );
+
+			cpc = replace_bits((cs1.caps), CAP_OTYPE_BOT, CAP_OTYPE_TOP, Unsealed);
 			pc_tag = cs1.tag;
 		} break;
 /*spandan-----------------------------------------------------*/
@@ -1023,6 +1131,48 @@ void ISS::exec_step() {
 					set_csr_value(addr, csr_val | zimm);
 			}
 		} break;
+
+/*spandan------------------------------------------------*/
+		case Opcode::CSPECIALRW: {
+			uint8_t scr = instr.rs2();
+			uint8_t cs1 = instr.rs1();
+			uint32_t pcc_perms = BIT_SLICE( cpc, CAP_PERM_TOP, CAP_PERM_BOT );
+
+			bool specialExists = scr_map_call(scr, 0);
+			bool ro = scr_map_call(scr, 1);
+			PrivilegeLevel scr_prv = scr_map_call(scr, 2);
+			bool needASR = scr_map_call(scr, 3);
+
+			if ( not(specialExists) || ((ro & cs1) != 0) || (scr_prv > prv) ) {RAISE_ILLEGAL_INSTRUCTION();}
+			else if (needASR & (BIT_SINGLE(pcc_perms, PERMIT_ACC_SYS_REGS) == 0)) {
+				uint32_t xtval_reg = replace_bits( (csrs.mtval.reg), CAP_ID_BOT, CAP_ID_TOP, (scr+32) );
+				xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_ASR_VIOLATE);
+				raise_trap(EXC_PERM_ASR_VIOLATE, xtval_reg);
+			}
+			else {
+				Capability cd = get_scr(scr);
+
+				regs[instr.rd()] = cd.addr;
+				regs.cheri[instr.rd()] = cd.caps;
+				if (cd.tag) regs.tags = SET_BIT( (regs.tags), (instr.rd()) );
+				else regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+
+				if (cs1 != 0) {
+					Capability cs;
+					cs.addr = regs[instr.rs1()];
+					cs.caps = regs.cheri[instr.rs1()];
+					cs.tag = (BIT_SINGLE( (regs.tags), (instr.rs1()) ) > 0);
+					set_scr(scr, cs);
+
+					if (trace) {
+						std::cout << regIdent.at( (scr + 32) ) << " <- " << std::hex << cs.addr <<std::endl;
+						std::cout << regIdent.at( (scr + 32) ) << "CapBits" << " <- " << std::hex << cs.caps <<std::endl;
+						std::cout << regIdent.at( (scr + 32) ) << "Tag" << " <- " << std::hex << cs.tag <<std::endl;
+					}
+				}
+			}
+		} break;
+/*spandan------------------------------------------------*/
 
 		case Opcode::CSRRCI: {
 			auto addr = instr.csr();
@@ -2452,13 +2602,126 @@ Capability ISS::build_cap(Capability cs1, Capability cs2) {
 }
 
 
+//Get SCR values
+Capability ISS::get_scr(uint8_t scr) {
+	Capability cd;
+	switch (scr) {
+		case 0: {
+			cd.addr = pc; cd.caps = cpc; cd.tag = pc_tag;
+			bool fast_rep_check = set_offset(cd, 0, false);
+			assert ( fast_rep_check && "PC should always be representable" );
+			} break;
+		case 1: 
+			cd.addr = pre_ddc; cd.caps = cpre_ddc; cd.tag = pre_ddc_tag;
+			break;
+
+		case 4:
+			cd.addr = csrs.utvec.reg; cd.caps = csrs.utvec.cheri; cd.tag = csrs.utvec.tag;
+			break;
+		case 5:
+			cd.addr = csrs.utdc.reg; cd.caps = csrs.utdc.cheri; cd.tag = csrs.utdc.tag;
+			break;
+		case 6:
+			cd.addr = csrs.uscratch.reg; cd.caps = csrs.uscratch.cheri; cd.tag = csrs.uscratch.tag;
+			break;
+		case 7:
+			cd.addr = csrs.uepc.reg; cd.caps = csrs.uepc.cheri; cd.tag = csrs.uepc.tag;
+			break;
+
+		case 12:
+			cd.addr = csrs.stvec.reg; cd.caps = csrs.stvec.cheri; cd.tag = csrs.stvec.tag;
+			break;
+		case 13:
+			cd.addr = csrs.stdc.reg; cd.caps = csrs.stdc.cheri; cd.tag = csrs.stdc.tag;
+			break;
+		case 14:
+			cd.addr = csrs.sscratch.reg; cd.caps = csrs.sscratch.cheri; cd.tag = csrs.sscratch.tag;
+			break;
+		case 15:
+			cd.addr = csrs.sepc.reg; cd.caps = csrs.sepc.cheri; cd.tag = csrs.sepc.tag;
+			break;
+
+		case 28:
+			cd.addr = csrs.mtvec.reg; cd.caps = csrs.mtvec.cheri; cd.tag = csrs.mtvec.tag;
+			break;
+		case 29:
+			cd.addr = csrs.mtdc.reg; cd.caps = csrs.mtdc.cheri; cd.tag = csrs.mtdc.tag;
+			break;
+		case 30:
+			cd.addr = csrs.mscratch.reg; cd.caps = csrs.mscratch.cheri; cd.tag = csrs.mscratch.tag;
+			break;
+		case 31:
+			cd.addr = csrs.mepc.reg; cd.caps = csrs.mepc.cheri; cd.tag = csrs.mepc.tag;
+			break;
+
+		default: assert(false && "Unreachable SCR");
+	}
+
+	return (cd);
+}
+
+
+//Set SCR values
+void ISS::set_scr(uint8_t scr, Capability cs) {
+	switch (scr) {
+		case 1: 
+			pre_ddc = cs.addr; cpre_ddc = cs.caps; pre_ddc_tag = cs.tag;
+			break;
+
+		case 4:
+			csrs.utvec.reg = cs.addr; csrs.utvec.cheri = cs.caps; csrs.utvec.tag = cs.tag;
+			break;
+		case 5:
+			csrs.utdc.reg = cs.addr; csrs.utdc.cheri = cs.caps; csrs.utdc.tag = cs.tag;
+			break;
+		case 6:
+			csrs.uscratch.reg = cs.addr; csrs.uscratch.cheri = cs.caps; csrs.uscratch.tag = cs.tag;
+			break;
+		case 7:
+			csrs.uepc.reg = cs.addr; csrs.uepc.cheri = cs.caps; csrs.uepc.tag = cs.tag;
+			break;
+
+		case 12:
+			csrs.stvec.reg = cs.addr; csrs.stvec.cheri = cs.caps; csrs.stvec.tag = cs.tag;
+			break;
+		case 13:
+			csrs.stdc.reg = cs.addr; csrs.stdc.cheri = cs.caps; csrs.stdc.tag = cs.tag;
+			break;
+		case 14:
+			csrs.sscratch.reg = cs.addr; csrs.sscratch.cheri = cs.caps; csrs.sscratch.tag = cs.tag;
+			break;
+		case 15:
+			csrs.sepc.reg = cs.addr; csrs.sepc.cheri = cs.caps; csrs.sepc.tag = cs.tag;
+			break;
+
+		case 28:
+			csrs.mtvec.reg = cs.addr; csrs.mtvec.cheri = cs.caps; csrs.mtvec.tag = cs.tag;
+			break;
+		case 29:
+			csrs.mtdc.reg = cs.addr; csrs.mtdc.cheri = cs.caps; csrs.mtdc.tag = cs.tag;
+			break;
+		case 30:
+			csrs.mscratch.reg = cs.addr; csrs.mscratch.cheri = cs.caps; csrs.mscratch.tag = cs.tag;
+			break;
+		case 31:
+			csrs.mepc.reg = cs.addr; csrs.mepc.cheri = cs.caps; csrs.mepc.tag = cs.tag;
+			break;
+
+		default: assert(false && "Unreachable SCR");
+	}
+
+	return;
+}
+
+
 //Raise trap for CJALR exceptions
-void ISS::check_jalr_exceptions(uint32_t regnum, Capability cs1, uint32_t imm) {
+void ISS::check_jalr_exceptions(uint32_t regnum, Capability cs1, int32_t imm) {
 	uint32_t xtval_reg = replace_bits( (csrs.mtval.reg), CAP_ID_BOT, CAP_ID_TOP, regnum);
 	uint32_t cs1_perms = BIT_SLICE( (cs1.caps), CAP_PERM_TOP, CAP_PERM_BOT);
 	uint32_t cs1_base = get_base((cs1.addr), (cs1.caps));
 	uint32_t cs1_top = get_top((cs1.addr), (cs1.caps));
 	uint8_t cs1_otype = BIT_SLICE( (cs1.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT );
+	int64_t basecheck = static_cast<int64_t>(cs1.addr) + imm;
 
 	if (not(cs1.tag)) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_TAG_VIOLATE);
@@ -2473,14 +2736,76 @@ void ISS::check_jalr_exceptions(uint32_t regnum, Capability cs1, uint32_t imm) {
 		raise_trap(EXC_PERM_EXECUTE_VIOLATE, xtval_reg);
 	}
 	//Assuming no pcc relocation
-	else if ( ((cs1.addr) + imm) < cs1_base ){
+	else if ( basecheck < cs1_base ){
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
 		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
 	}
-	else if ( ((cs1.addr) + imm + MIN_INSTR_BYTES) > cs1_top ) {
+	else if ( (basecheck + MIN_INSTR_BYTES) > cs1_top ) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
 		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
 	}
+	else return;
+}
+
+
+//Raise trap for CINVOKE exceptions
+void ISS::check_invoke_exceptions(uint32_t regnum1, uint32_t regnum2, Capability cs1, Capability cs2) {
+	uint32_t xtval_reg1 = replace_bits( (csrs.mtval.reg), CAP_ID_BOT, CAP_ID_TOP, regnum1);
+	uint32_t xtval_reg2 = replace_bits( (csrs.mtval.reg), CAP_ID_BOT, CAP_ID_TOP, regnum2);
+	uint32_t cs1_perms = BIT_SLICE( (cs1.caps), CAP_PERM_TOP, CAP_PERM_BOT );
+	uint32_t cs2_perms = BIT_SLICE( (cs2.caps), CAP_PERM_TOP, CAP_PERM_BOT );
+	uint8_t cs1_otype = BIT_SLICE( (cs1.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT );
+	uint8_t cs2_otype = BIT_SLICE( (cs2.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT );
+
+	uint32_t cs1_base = get_base((cs1.addr), (cs1.caps));
+	uint32_t cs1_top = get_top((cs1.addr), (cs1.caps));
+
+	if (not(cs1.tag)) {
+		xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_TAG_VIOLATE);
+		raise_trap(EXC_TAG_VIOLATE, xtval_reg1);
+	}
+	else if (not(cs2.tag)) {
+		xtval_reg2 = replace_bits(xtval_reg2, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_TAG_VIOLATE);
+		raise_trap(EXC_TAG_VIOLATE, xtval_reg2);
+	}
+	else if (cs1_otype < Sentry) {
+		xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_SEAL_VIOLATE);
+		raise_trap(EXC_SEAL_VIOLATE, xtval_reg1);
+	}
+	else if (cs2_otype < Sentry) {
+		xtval_reg2 = replace_bits(xtval_reg2, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_SEAL_VIOLATE);
+		raise_trap(EXC_SEAL_VIOLATE, xtval_reg2);
+	}
+	else if (cs1_otype != cs2_otype) {
+		xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_TYPE_VIOLATE);
+		raise_trap(EXC_TYPE_VIOLATE, xtval_reg1);
+	}
+	else if (BIT_SINGLE(cs1_perms, PERMIT_INVOKE) == 0) {
+		xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_INVOKE_VIOLATE);
+		raise_trap(EXC_PERM_INVOKE_VIOLATE, xtval_reg1);
+	}
+	else if (BIT_SINGLE(cs2_perms, PERMIT_INVOKE) == 0) {
+		xtval_reg2 = replace_bits(xtval_reg2, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_INVOKE_VIOLATE);
+		raise_trap(EXC_PERM_INVOKE_VIOLATE, xtval_reg2);
+	}
+	else if (BIT_SINGLE(cs1_perms, PERMIT_EXECUTE) == 0) {
+		xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_EXECUTE_VIOLATE);
+		raise_trap(EXC_PERM_EXECUTE_VIOLATE, xtval_reg1);
+	}
+	else if (BIT_SINGLE(cs2_perms, PERMIT_EXECUTE) == 0) {
+		xtval_reg2 = replace_bits(xtval_reg2, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_EXECUTE_VIOLATE);
+		raise_trap(EXC_PERM_EXECUTE_VIOLATE, xtval_reg2);
+	}
+	//Assuming no pcc relocation
+	else if ( (cs1.addr) < cs1_base ){
+		xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
+		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg1);
+	}
+	else if ( ((cs1.addr) + MIN_INSTR_BYTES) > cs1_top ) {
+		xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
+		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg1);
+	}
+	else return;
 }
 /*spandan------------------------------------------------------------------*/
 
