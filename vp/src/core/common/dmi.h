@@ -34,19 +34,19 @@ class MemoryDMI {
 
 /*spandan-----------------------------*/
 	bool get_tag(uint64_t addr) {
-		uint64_t root_bit_addr = addr/(8*128);
+		uint64_t root_bit_addr = (addr - start)/( (BYTES_PER_TAG) * (TAG_BITS_PER_ROOT) );
 		uint64_t root_byte_addr = root_bit_addr/8;
 		uint8_t root_byte_offset = root_bit_addr%8;
 		uint8_t root_bit_mask = (0b10000000 >> root_byte_offset);
-		if (*(mem + (root_byte_addr - start)) & root_bit_mask) 
+		if (*(mem + (root_byte_addr + start)) & root_bit_mask) 
 		//if root bit is 1 check individual tag bits
 		{
-			uint64_t root_offset = size/(8*8*128);
-			uint64_t tag_bit_addr = addr/8;
+			uint64_t root_offset = size/( 8 * (BYTES_PER_TAG) * (TAG_BITS_PER_ROOT) );
+			uint64_t tag_bit_addr = (addr - start)/8;
 			uint64_t tag_byte_addr = tag_bit_addr/8;
 			uint8_t tag_byte_offset = tag_bit_addr%8;
 			uint8_t tag_bit_mask = (0b10000000 >> tag_byte_offset);
-			if (*(mem + (tag_byte_addr + root_offset - start)) & tag_bit_mask)
+			if (*(mem + (tag_byte_addr + root_offset + start)) & tag_bit_mask)
 				return true;
 			else return false;
 		}
@@ -54,46 +54,46 @@ class MemoryDMI {
 	}
 
 	void set_tag(uint64_t addr, bool tag) {
-		uint64_t root_bit_addr = addr/(8*128);
+		uint64_t root_bit_addr = (addr - start)/( (BYTES_PER_TAG) * (TAG_BITS_PER_ROOT) );
 		uint64_t root_byte_addr = root_bit_addr/8;
 		uint8_t root_byte_offset = root_bit_addr%8;
 		uint8_t root_bit_mask = (0b10000000 >> root_byte_offset);
 
-		uint64_t root_offset = size/(8*8*128);
-		uint64_t tag_bit_addr = addr/8;
+		uint64_t root_offset = size/( 8 * (BYTES_PER_TAG) * (TAG_BITS_PER_ROOT) );
+		uint64_t tag_bit_addr = (addr - start)/8;
 		uint64_t tag_byte_addr = tag_bit_addr/8;
 		uint8_t tag_byte_offset = tag_bit_addr%8;
 
 		uint8_t temp;
-		memcpy(&temp,(mem + (root_byte_addr - start)),sizeof(uint8_t));
+		memcpy(&temp,(mem + (root_byte_addr + start)),sizeof(uint8_t));
 		if (temp & root_bit_mask) //if root bit 1
 		{
 			if (tag) { //if tag also 1 just set tag
 				uint8_t tag_bit_mask = (0b10000000 >> tag_byte_offset);
-				(*(mem + (tag_byte_addr + root_offset - start))) |= tag_bit_mask;
+				(*(mem + (tag_byte_addr + root_offset + start))) |= tag_bit_mask;
 			}
 			else { //if tag is 0 check if all tags in the range are 0 and set root
 				uint8_t tag_bit_mask = ~(0b10000000 >> tag_byte_offset);
-				(*(mem + (tag_byte_addr + root_offset - start))) &= tag_bit_mask;
+				(*(mem + (tag_byte_addr + root_offset + start))) &= tag_bit_mask;
 
 				bool val = true;
-				uint64_t tag_byte_range_start = root_bit_addr * 16;
-				uint64_t tag_byte_range_end = tag_byte_range_start + 16;
+				uint64_t tag_byte_range_start = root_bit_addr * ((TAG_BITS_PER_ROOT)/8);
+				uint64_t tag_byte_range_end = tag_byte_range_start + ((TAG_BITS_PER_ROOT)/8);
 				for (uint64_t i = tag_byte_range_start; i < tag_byte_range_end; i++) {
-					if (*(mem + (i + root_offset - start))) {
+					if (*(mem + (i + root_offset + start))) {
 						val = false;
 						break;
 					}
 				}
-				if (val) (*(mem + (root_byte_addr - start))) &= (~(root_bit_mask));
+				if (val) (*(mem + (root_byte_addr + start))) &= (~(root_bit_mask));
 			}
 		}
 		else //if root bit is 0
 		{
 			if (tag) { //if tag is 1, set root 1
 				uint8_t tag_bit_mask = (0b10000000 >> tag_byte_offset);
-				(*(mem + (tag_byte_addr + root_offset - start))) |= tag_bit_mask;
-				(*(mem + (root_byte_addr - start))) |= root_bit_mask;
+				(*(mem + (tag_byte_addr + root_offset + start))) |= tag_bit_mask;
+				(*(mem + (root_byte_addr + start))) |= root_bit_mask;
 			}
 		}
 	}

@@ -955,6 +955,18 @@ void ISS::exec_step() {
 			mem->store_word(addr, regs[instr.rs2()]);
 		} break;
 
+/*spandan------------------------------------------------------*/
+		case Opcode::CLOADTAGS: {
+			Capability cs1;
+			
+			cs1.addr = static_cast<uint32_t>(regs[instr.rs1()]);
+			cs1.caps = regs.cheri[instr.rs1()];
+			cs1.tag = ( BIT_SINGLE( (regs.tags), (instr.rs1()) ) > 0 );
+
+
+		} break;
+/*spandan------------------------------------------------------*/
+
 		case Opcode::LB: {
 			uint32_t addr = regs[instr.rs1()] + instr.I_imm();
 			regs[instr.rd()] = mem->load_byte(addr);
@@ -2741,6 +2753,43 @@ void ISS::check_jalr_exceptions(uint32_t regnum, Capability cs1, int32_t imm) {
 		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
 	}
 	else if ( (basecheck + MIN_INSTR_BYTES) > cs1_top ) {
+		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
+		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
+	}
+	else return;
+}
+
+
+//Raise trap for CLOADTAGS exceptions
+void ISS::check_ltags_exceptions(uint32_t regnum, Capability cs1) {
+	uint32_t xtval_reg = replace_bits( (csrs.mtval.reg), CAP_ID_BOT, CAP_ID_TOP, regnum);
+	uint32_t cs1_perms = BIT_SLICE( (cs1.caps), CAP_PERM_TOP, CAP_PERM_BOT);
+	uint32_t cs1_base = get_base((cs1.addr), (cs1.caps));
+	uint32_t cs1_top = get_top((cs1.addr), (cs1.caps));
+	uint8_t cs1_otype = BIT_SLICE( (cs1.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT );
+
+	if (not(cs1.tag)) {
+		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_TAG_VIOLATE);
+		raise_trap(EXC_TAG_VIOLATE, xtval_reg);
+	}
+	else if (cs1_otype != Unsealed) {
+		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_SEAL_VIOLATE);
+		raise_trap(EXC_SEAL_VIOLATE, xtval_reg);
+	}
+	else if (BIT_SINGLE(cs1_perms, PERMIT_LOAD) == 0) {
+		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_LOAD_VIOLATE);
+		raise_trap(EXC_PERM_LOAD_VIOLATE, xtval_reg);
+	}
+	else if (BIT_SINGLE(cs1_perms, PERMIT_LOAD_CAP) == 0) {
+		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_LOAD_CAP_VIOLATE);
+		raise_trap(EXC_PERM_LOAD_CAP_VIOLATE, xtval_reg);
+	}
+	//Assuming no pcc relocation
+	else if ( (cs1.addr) < cs1_base ){
+		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
+		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
+	}
+	else if ( ((cs1.addr) + (CAP_LEN/8)) > cs1_top ) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
 		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
 	}

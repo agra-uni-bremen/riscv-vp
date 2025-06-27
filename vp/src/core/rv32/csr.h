@@ -36,6 +36,7 @@
 
 //CHERI conceptual constants
 #define ADDR_BITS 32
+#define CAP_LEN 64
 #define REG_FIELD_LEN 5
 #define MAX_CAP_ADDR 0xF8000000  //Max value of top in 32 bits, max allocable address is 1 less
 #define MAX_CAP_OTYPE (0b1 << (CAP_OTYPE_TOP - CAP_OTYPE_BOT + 1)) //Max value of otype is 1 less than this
