@@ -255,6 +255,7 @@ enum Parts {
 	RS2_CLEAR = 0xe,
 	RS2_RRL = 0x8,
 	RS2_RAM = 0x9,
+	RS2_LOADTAGS = 0x12,
 	RD_INVOKE = 0x1,
 
 	F7_SEAL = 0xb,
@@ -507,6 +508,7 @@ enum Mapping {
 	CCLEAR,
 	CROUNDREPLEN,
 	CREPALIGNMASK,
+	CLOADTAGS,
 /*spandan-----------------------------*/
 
 	NUMBER_OF_INSTRUCTIONS

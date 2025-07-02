@@ -77,6 +77,26 @@ struct CombinedMemoryInterface : public sc_core::sc_module,
 		}
 	}
 
+/*spandan----------------------------------------------------------*/
+	template <typename T>
+	inline T _raw_load_tags(uint64_t addr) {
+		// NOTE: a DMI load will not context switch (SystemC) and not modify the memory, hence should be able to
+		// postpone the lock after the dmi access
+		bus_lock->wait_for_access_rights(iss.get_hart_id());
+
+		for (auto &e : dmi_ranges) {
+			if (e.contains(addr)) {
+				quantum_keeper.inc(dmi_access_delay);
+				return e.load_tags<T>(addr);
+			}
+		}
+
+		T ans;
+		_do_transaction(tlm::TLM_READ_COMMAND, addr, (uint8_t *)&ans, sizeof(T));
+		return ans;
+	}
+/*spandan----------------------------------------------------------*/
+
 	template <typename T>
 	inline T _raw_load_data(uint64_t addr) {
 		// NOTE: a DMI load will not context switch (SystemC) and not modify the memory, hence should be able to
@@ -113,6 +133,12 @@ struct CombinedMemoryInterface : public sc_core::sc_module,
 		atomic_unlock();
 	}
 
+/*spandan-----------------------------------------*/
+	template <typename T>
+    inline T _load_tags(uint64_t addr) {
+        return _raw_load_tags<T>(v2p(addr, LOAD));
+    }
+/*spandan-----------------------------------------*/
 
     template <typename T>
     inline T _load_data(uint64_t addr) {
@@ -160,6 +186,11 @@ struct CombinedMemoryInterface : public sc_core::sc_module,
 	uint32_t load_ubyte(uint64_t addr) override {
 		return _load_data<uint8_t>(addr);
 	}
+/*spandan--------------------------------------------*/
+	uint32_t load_tags(uint64_t addr) override {
+		return _load_tags<uint32_t>(addr);
+	}
+/*spandan--------------------------------------------*/
 
     void store_double(uint64_t addr, uint64_t value) override {
         _store_data(addr, value);

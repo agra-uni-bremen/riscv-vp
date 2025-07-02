@@ -840,6 +840,17 @@ void ISS::exec_step() {
 			regs[instr.rd()] = last_pc + instr.U_imm();
 			break;
 
+/*spandan-----------------------------------------------------*/
+		case Opcode::AUIPCC:
+			Capability cd;
+
+			cd.addr = pc;
+			cd.caps = cpc;
+			cd.tag = pc_tag;
+
+
+/*spandan-----------------------------------------------------*/
+
 		case Opcode::JAL: {
 			auto link = pc;
 			pc = last_pc + instr.J_imm();
@@ -963,7 +974,11 @@ void ISS::exec_step() {
 			cs1.caps = regs.cheri[instr.rs1()];
 			cs1.tag = ( BIT_SINGLE( (regs.tags), (instr.rs1()) ) > 0 );
 
+			check_ltags_exceptions( (RS1), cs1 );
+			//memory alignment exceptions are handled in dmi
+			uint32_t tags = mem->load_tags(cs1.addr);
 
+			regs[instr.rd()] = tags;
 		} break;
 /*spandan------------------------------------------------------*/
 
@@ -2299,6 +2314,7 @@ uint32_t ISS::replace_bits(uint32_t source, uint8_t from, uint8_t to, uint32_t r
 
 
 //Does not exactly set the address. Mainly does the fast rep check
+//If setoffset is 1, rs2 is added to cs1 base, else to cs1 address
 bool ISS::set_offset(Capability cs1, int64_t rs2, bool setoffset) {
 	uint8_t E, Amid, B_4_0, R, Imid, diff;
 	uint32_t s; 

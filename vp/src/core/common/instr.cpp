@@ -432,6 +432,10 @@ constexpr uint32_t CROUNDREPLEN_MASK = 0xfff0707f;
 constexpr uint32_t CROUNDREPLEN_ENCODING = 0xfe80005b;
 constexpr uint32_t CREPALIGNMASK_MASK = 0xfff0707f;
 constexpr uint32_t CREPALIGNMASK_ENCODING = 0xfe90005b;
+
+//Tag-memory access
+constexpr uint32_t CLOADTAGS_MASK = 0xfff0707f;
+constexpr uint32_t CLOADTAGS_ENCODING = 0xff20005b;
 /*spandan------------------------------------------------------------------*/
 
 #define MATCH_AND_RETURN_INSTR2(instr, result)                     \
@@ -760,6 +764,9 @@ std::array<const char *, Opcode::NUMBER_OF_INSTRUCTIONS> Opcode::mappingStr = {
 	//Compressed capability precision
 	"CROUNDREPLEN",
 	"CREPALIGNMASK",
+
+	//Tag-memory access
+	"CLOADTAGS",
 /*spandan-----------------------------------------------------*/
 };
 
@@ -904,6 +911,7 @@ Opcode::Type Opcode::getType(Opcode::Mapping mapping) {
 		case CCLEAR:
 		case CROUNDREPLEN:
 		case CREPALIGNMASK:
+		case CLOADTAGS:
 		/*spandan---------------------------------------------*/
 			return Type::R;
 		case JALR:
@@ -1197,6 +1205,11 @@ struct InstructionFactory {
 	static T CREPALIGNMASK(unsigned rd, unsigned rs1) {
 		return T(((rd & 0x1f) << 7) | ((rs1 & 0x1f) << 15) | ((0x9) << 20) | 91 | (0 << 12) | ((0x7f) << 25));
 	}
+
+	static T CLOADTAGS(unsigned rd, unsigned cs1) {
+		return T(((rd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | ((0x12) << 20) | 91 | (0 << 12) | ((0x7f) << 25));
+	}
+
 /*spandan---------------------------------------------------------------------------------------------------------*/
 
 	static T LW(unsigned rd, unsigned rs1, int I_imm) {
@@ -1748,6 +1761,8 @@ Opcode::Mapping Instruction::decode_normal(Architecture arch) {
 									MATCH_AND_RETURN_INSTR(CROUNDREPLEN);
 								case RS2_RAM:
 									MATCH_AND_RETURN_INSTR(CREPALIGNMASK);
+								case RS2_LOADTAGS:
+									MATCH_AND_RETURN_INSTR(CLOADTAGS);
 							}
 							break;
 						

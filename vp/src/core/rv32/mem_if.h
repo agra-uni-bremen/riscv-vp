@@ -20,6 +20,7 @@ struct data_memory_if {
 	virtual int32_t load_byte(uint64_t addr) = 0;
 	virtual uint32_t load_uhalf(uint64_t addr) = 0;
 	virtual uint32_t load_ubyte(uint64_t addr) = 0;
+	virtual uint32_t load_tags(uint64_t addr) = 0; //spandan
 
     virtual void store_double(uint64_t addr, uint64_t value) = 0;
 	virtual void store_word(uint64_t addr, uint32_t value) = 0;
