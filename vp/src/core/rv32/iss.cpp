@@ -836,34 +836,118 @@ void ISS::exec_step() {
 			regs[instr.rd()] = instr.U_imm();
 			break;
 
+#ifndef PURE
 		case Opcode::AUIPC:
 			regs[instr.rd()] = last_pc + instr.U_imm();
 			break;
+#endif
 
+#ifdef PURE
 /*spandan-----------------------------------------------------*/
-		case Opcode::AUIPCC:
+		//identical to AUIPCC
+		case Opcode::AUIPC: { 
 			Capability cd;
 
 			cd.addr = pc;
 			cd.caps = cpc;
 			cd.tag = pc_tag;
+			int32_t offset = (instr.U_imm()) << 12;
 
+			bool fast_rep_check = set_offset(cd, offset, false);
+			regs[instr.rd()] = static_cast<uint32_t>(static_cast<uint64_t>(cd.addr) + offset);
+			regs.cheri[instr.rd()] = cd.caps;
 
+			if (not(cd.tag) || not(fast_rep_check)) regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			else regs.tags = SET_BIT( (regs.tags), (instr.rd()) );
+		} break;
 /*spandan-----------------------------------------------------*/
+#endif
 
+#ifndef PURE
 		case Opcode::JAL: {
 			auto link = pc;
 			pc = last_pc + instr.J_imm();
 			trap_check_pc_alignment();
 			regs[instr.rd()] = link;
 		} break;
+#endif
 
+#ifdef PURE
+/*spandan-----------------------------------------------------*/
+		case Opcode::JAL: {
+			Capability cd;
+
+			cd.addr = pc;
+			cd.caps = cpc;
+			cd.tag = pc_tag;
+			uint8_t cd_otype = BIT_SLICE( (cd.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT);
+			int32_t offset = (instr.J_imm());
+
+			check_jal_exceptions(32, cd, offset);
+			pc = static_cast<uint32_t>(static_cast<uint64_t>(pc) + offset);
+			trap_check_pc_alignment();
+
+			bool fast_rep_check = set_offset(cd, 0, false);
+			assert(fast_rep_check && "Link cap should always be representable");
+			assert( (cd_otype == Unsealed) && "Link cap should always be unsealed");
+
+			regs[instr.rd()] = (cd.addr);
+			regs.cheri[instr.rd()] = replace_bits(cd.caps, CAP_OTYPE_BOT, CAP_OTYPE_TOP, Sentry);
+			if (cd.tag) regs.tags = SET_BIT( (regs.tags), (instr.rd()) );
+			else regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+		} break;
+/*spandan-----------------------------------------------------*/
+#endif
+
+#ifndef PURE
 		case Opcode::JALR: {
 			auto link = pc;
 			pc = (regs[instr.rs1()] + instr.I_imm()) & ~1;
 			trap_check_pc_alignment();
 			regs[instr.rd()] = link;
 		} break;
+#endif
+
+#ifdef PURE
+/*spandan-----------------------------------------------------*/
+		case Opcode::JALR: {
+			Capability cs1, cd;
+
+			auto link = pc;
+			auto clink = cpc;
+			bool link_tag = pc_tag;
+			int32_t offset = (instr.I_imm());
+			pc = static_cast<uint32_t>(static_cast<uint64_t>(regs[instr.rs1()]) + offset) & ~1;
+
+			cs1.addr = static_cast<uint32_t>(regs[instr.rs1()]);
+			cs1.caps = regs.cheri[instr.rs1()];
+			cs1.tag = (BIT_SINGLE( (regs.tags), (instr.rs1()) ) > 0);
+			uint8_t cs1_otype = BIT_SLICE( (cs1.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT);
+
+			trap_check_pc_alignment();
+			check_jalr_exceptions((RS1), cs1, offset);
+
+			bool fast_rep_check;
+			cd.addr = link;
+			cd.caps = clink;
+			uint8_t cd_otype = BIT_SLICE((cd.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT); 
+			
+			assert( (cd_otype == Unsealed) && "Link capability should always be unsealed" );
+			fast_rep_check = set_offset(cd, 0, false);
+			assert( (fast_rep_check) && "Link capability should always be representable" );
+			
+			regs[instr.rd()] = (cd.addr);
+			regs.cheri[instr.rd()] = replace_bits(cd.caps, CAP_OTYPE_BOT, CAP_OTYPE_TOP, Sentry);
+			if (link_tag) regs.tags = SET_BIT( (regs.tags), (instr.rd()) );
+			else regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+
+			if (cs1_otype == Sentry) cpc = replace_bits( (cs1.caps), CAP_OTYPE_BOT, CAP_OTYPE_TOP, Unsealed );
+			else cpc = cs1.caps;
+
+			pc_tag = cs1.tag;
+		} break;
+/*spandan-----------------------------------------------------*/
+#endif
 
 /*spandan-----------------------------------------------------*/
 		case Opcode::JALRCAP: {
@@ -874,7 +958,7 @@ void ISS::exec_step() {
 			bool link_tag = pc_tag;
 			pc = static_cast<uint32_t>(regs[instr.rs1()]) & ~1;
 
-			cs1.addr = static_cast<uint32_t>(regs[instr.rs1()]) & ~1;
+			cs1.addr = static_cast<uint32_t>(regs[instr.rs1()]);
 			cs1.caps = regs.cheri[instr.rs1()];
 			cs1.tag = (BIT_SINGLE( (regs.tags), (instr.rs1()) ) > 0);
 			uint8_t cs1_otype = BIT_SLICE( (cs1.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT);
@@ -2769,6 +2853,25 @@ void ISS::check_jalr_exceptions(uint32_t regnum, Capability cs1, int32_t imm) {
 		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
 	}
 	else if ( (basecheck + MIN_INSTR_BYTES) > cs1_top ) {
+		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
+		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
+	}
+	else return;
+}
+
+
+//Raise trap for CJAL exceptions
+void ISS::check_jal_exceptions(uint32_t regnum, Capability cd, int32_t imm) {
+	uint32_t xtval_reg = replace_bits( (csrs.mtval.reg), CAP_ID_BOT, CAP_ID_TOP, regnum);
+	uint32_t cd_base = get_base((cd.addr), (cd.caps));
+	uint32_t cd_top = get_top((cd.addr), (cd.caps));
+	int64_t basecheck = static_cast<int64_t>(cd.addr) + imm;
+
+	if ( basecheck < cd_base ){
+		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
+		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
+	}
+	else if ( (basecheck + MIN_INSTR_BYTES) > cd_top ) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
 		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
 	}

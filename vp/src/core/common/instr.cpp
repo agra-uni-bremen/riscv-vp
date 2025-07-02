@@ -436,6 +436,8 @@ constexpr uint32_t CREPALIGNMASK_ENCODING = 0xfe90005b;
 //Tag-memory access
 constexpr uint32_t CLOADTAGS_MASK = 0xfff0707f;
 constexpr uint32_t CLOADTAGS_ENCODING = 0xff20005b;
+
+//Capability mode
 /*spandan------------------------------------------------------------------*/
 
 #define MATCH_AND_RETURN_INSTR2(instr, result)                     \
