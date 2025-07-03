@@ -1031,6 +1031,26 @@ void ISS::exec_step() {
 			cpc = replace_bits((cs1.caps), CAP_OTYPE_BOT, CAP_OTYPE_TOP, Unsealed);
 			pc_tag = cs1.tag;
 		} break;
+
+		case Opcode::SD: {
+			//Same effect as [C]SC
+			Capability cs1,cs2;
+			uint64_t str_addr;
+
+			cs1.addr = static_cast<uint32_t>(regs[instr.rs1()]);
+			cs1.caps = regs.cheri[instr.rs1()];
+			cs1.tag = ( BIT_SINGLE( (regs.tags), (instr.rs1()) ) > 0 );
+
+			cs2.addr = static_cast<uint32_t>(regs[instr.rs2()]);
+			cs2.caps = regs.cheri[instr.rs2()];
+			cs2.tag = ( BIT_SINGLE( (regs.tags), (instr.rs2()) ) > 0 );
+
+			int32_t imm = (instr.S_imm());
+			check_csc_exceptions( (RS1), (RS2), cs1, cs2, imm);
+			str_addr = (static_cast<uint64_t>(cs1.addr) + imm);
+			//memory alignment exceptions are handled in dmi
+			mem->store_capability(str_addr, cs2);
+		} break;
 /*spandan-----------------------------------------------------*/
 
 		case Opcode::SB: {
@@ -1063,6 +1083,29 @@ void ISS::exec_step() {
 			uint32_t tags = mem->load_tags(cs1.addr);
 
 			regs[instr.rd()] = tags;
+		} break;
+
+		case Opcode::LD: {
+			//Same effect as [C]LC
+			Capability cs1, cd;
+			uint64_t ld_addr;
+
+			cs1.addr = static_cast<uint32_t>(regs[instr.rs1()]);
+			cs1.caps = regs.cheri[instr.rs1()];
+			cs1.tag = ( BIT_SINGLE( (regs.tags), (instr.rs1()) ) > 0 );
+			uint32_t cs1_perms = BIT_SLICE( (cs1.caps), CAP_PERM_TOP, CAP_PERM_BOT);
+			int32_t imm = (instr.I_imm());
+
+			check_clc_exceptions( (RS1), cs1, imm);
+			ld_addr = (static_cast<uint64_t>(cs1.addr) + imm);
+			//memory alignment exceptions are handled in dmi
+			cd = mem->load_capability(ld_addr);
+
+			if (BIT_SINGLE(cs1_perms, PERMIT_LOAD_CAP) == 0) cd.tag = false;
+			regs[instr.rd()] = cd.addr;
+			regs.cheri[instr.rd()] = cd.caps;
+			if (cd.tag) regs.tags = SET_BIT( (regs.tags), (instr.rd()) );
+			else regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
 		} break;
 /*spandan------------------------------------------------------*/
 
@@ -1935,8 +1978,8 @@ void ISS::exec_step() {
             // instructions accepted by decoder but not by this RV32IMACF ISS -> do normal trap
             // RV64I
         case Opcode::LWU:
-        case Opcode::LD:
-        case Opcode::SD:
+        //case Opcode::LD: //spandan: Need this for [C]LC
+        //case Opcode::SD: //spandan: Need this for [C]SC
         case Opcode::ADDIW:
         case Opcode::SLLIW:
         case Opcode::SRLIW:
@@ -2911,6 +2954,89 @@ void ISS::check_ltags_exceptions(uint32_t regnum, Capability cs1) {
 	else if ( ((cs1.addr) + (CAP_LEN/8)) > cs1_top ) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
 		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
+	}
+	else return;
+}
+
+
+//Raise trap for [C]LC exceptions
+void ISS::check_clc_exceptions(uint32_t regnum, Capability cs1, int32_t imm) {
+	uint32_t xtval_reg = replace_bits( (csrs.mtval.reg), CAP_ID_BOT, CAP_ID_TOP, regnum);
+	uint32_t cs1_perms = BIT_SLICE( (cs1.caps), CAP_PERM_TOP, CAP_PERM_BOT);
+	uint32_t cs1_base = get_base((cs1.addr), (cs1.caps));
+	uint32_t cs1_top = get_top((cs1.addr), (cs1.caps));
+	uint8_t cs1_otype = BIT_SLICE( (cs1.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT );
+	int64_t basecheck = static_cast<int64_t>(cs1.addr) + imm;
+
+	if (not(cs1.tag)) {
+		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_TAG_VIOLATE);
+		raise_trap(EXC_TAG_VIOLATE, xtval_reg);
+	}
+	else if (cs1_otype != Unsealed) {
+		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_SEAL_VIOLATE);
+		raise_trap(EXC_SEAL_VIOLATE, xtval_reg);
+	}
+	else if (BIT_SINGLE(cs1_perms, PERMIT_LOAD) == 0) {
+		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_LOAD_VIOLATE);
+		raise_trap(EXC_PERM_LOAD_VIOLATE, xtval_reg);
+	}
+	else if ( basecheck < cs1_base ){
+		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
+		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
+	}
+	else if ( (basecheck + (CAP_LEN/8)) > cs1_top ) {
+		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
+		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
+	}
+	else return;
+}
+
+
+//Raise trap for [C]SC exceptions
+void ISS::check_csc_exceptions(uint32_t regnum1, uint32_t regnum2, Capability cs1, Capability cs2, int32_t imm) {
+	uint32_t xtval_reg1 = replace_bits( (csrs.mtval.reg), CAP_ID_BOT, CAP_ID_TOP, regnum1);
+	uint32_t xtval_reg2 = replace_bits( (csrs.mtval.reg), CAP_ID_BOT, CAP_ID_TOP, regnum2);
+	uint32_t cs1_perms = BIT_SLICE( (cs1.caps), CAP_PERM_TOP, CAP_PERM_BOT );
+	uint32_t cs2_perms = BIT_SLICE( (cs2.caps), CAP_PERM_TOP, CAP_PERM_BOT );
+	uint8_t cs1_otype = BIT_SLICE( (cs1.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT );
+
+	uint32_t cs1_base = get_base((cs1.addr), (cs1.caps));
+	uint32_t cs1_top = get_top((cs1.addr), (cs1.caps));
+	int64_t basecheck = static_cast<int64_t>(cs1.addr) + imm;
+
+	if (not(cs1.tag)) {
+		xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_TAG_VIOLATE);
+		raise_trap(EXC_TAG_VIOLATE, xtval_reg1);
+	}
+	else if (cs1_otype != Unsealed) {
+		xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_SEAL_VIOLATE);
+		raise_trap(EXC_SEAL_VIOLATE, xtval_reg1);
+	}
+	else if (BIT_SINGLE(cs1_perms, PERMIT_STORE) == 0) {
+		xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_STORE_VIOLATE);
+		raise_trap(EXC_PERM_STORE_VIOLATE, xtval_reg1);
+	}
+	else if (BIT_SINGLE(cs1_perms, PERMIT_STORE_CAP) == 0) {
+		if (cs2.tag) {
+			xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_STORE_CAP_VIOLATE);
+			raise_trap(EXC_PERM_STORE_CAP_VIOLATE, xtval_reg1);
+		}
+	}
+	else if (BIT_SINGLE(cs1_perms, PERMIT_STORE_LOCAL_CAP) == 0) {
+		if ((cs2.tag) && (BIT_SINGLE(cs2_perms, GLOBAL) == 0)) {
+			xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_STORE_LOCAL_CAP_VIOLATE);
+			xtval_reg2 = replace_bits(xtval_reg2, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_GLOBAL_VIOLATE);
+			raise_trap(EXC_PERM_STORE_LOCAL_CAP_VIOLATE, xtval_reg1);
+			raise_trap(EXC_GLOBAL_VIOLATE, xtval_reg2);
+		}
+	}
+	else if ( basecheck < cs1_base ){
+		xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
+		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg1);
+	}
+	else if ( (basecheck + (CAP_LEN/8)) > cs1_top ) {
+		xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
+		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg1);
 	}
 	else return;
 }

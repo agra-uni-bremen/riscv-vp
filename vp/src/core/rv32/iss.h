@@ -31,13 +31,6 @@
 namespace rv32 {
 
 /*spandan---------------------------------------------------------*/
-//CHERI capability
-struct Capability {
-	uint32_t addr;
-	uint32_t caps;
-	bool tag;
-};
-
 //Set bounds return
 struct SetBound_Ret {
 	Capability cd;
@@ -273,6 +266,8 @@ struct ISS : public external_interrupt_target, public clint_interrupt_target, pu
 	void check_jalr_exceptions(uint32_t regnum, Capability cs1, int32_t imm);
 	void check_jal_exceptions(uint32_t regnum, Capability cd, int32_t imm);
 	void check_ltags_exceptions(uint32_t regnum, Capability cs1);
+	void check_clc_exceptions(uint32_t regnum, Capability cs1, int32_t imm);
+	void check_csc_exceptions(uint32_t regnum1, uint32_t regnum2, Capability cs1, Capability cs2, int32_t imm);
 	void check_invoke_exceptions(uint32_t regnum1, uint32_t regnum2, Capability cs1, Capability cs2);
 	/*spandan------------------------------------------------------------*/
 

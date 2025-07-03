@@ -102,10 +102,10 @@ class MemoryDMI {
 	template <typename T>
 	T *get_mem_ptr_to_global_addr(uint64_t addr) {
 		assert(contains(addr));
-		assert((addr + sizeof(T)) <= end);
+		assert((addr + sizeof(T)) <= (end - offset)); //spandan
 		// assert ((addr % sizeof(T)) == 0 && "unaligned access");   //NOTE: due to compressed instructions, fetching
 		// can be unaligned
-		return reinterpret_cast<T *>(mem + (addr - start));
+		return reinterpret_cast<T *>(mem + offset + (addr - start)); //spandan: actual addr is offset by tag space
 	}
 
 /*spandan------------------------------------------------*/
@@ -144,6 +144,31 @@ class MemoryDMI {
 		else final_ans = static_cast<T>(ans & mask);
 
 		return final_ans;
+	}
+
+	template <typename T>
+	T load_capability(uint64_t addr) {
+		if ( is_cap_not_aligned(addr) )
+			throw std::runtime_error("Alignment error at address " + std::to_string(addr));
+
+		//T is a capability, no longer of integral type
+		//static_assert(std::is_integral<T>::value, "integer type required"); 
+		T ans;
+		uint8_t offset = 0;
+		T *src = get_mem_ptr_to_global_addr<T>(addr); //The actual addr is offset by tag space
+		// use memcpy to avoid problems with unaligned loads into standard C++ data types
+		// see: https://blog.quarkslab.com/unaligned-accesses-in-cc-what-why-and-solutions-to-do-it-properly.html
+		memcpy(&(ans.addr), (src + offset), sizeof(ans.addr));
+		offset += sizeof(ans.addr);
+		memcpy(&(ans.caps), (src + offset), sizeof(ans.caps));
+		ans.tag = get_tag(addr);
+
+		return ans;
+	}
+
+	template <typename T>
+	void store_capability(uint64_t addr, T cs) {
+		return;
 	}
 /*spandan------------------------------------------------*/
 

@@ -98,6 +98,48 @@ struct CombinedMemoryInterface : public sc_core::sc_module,
 		return ans;
 		*/
 	}
+
+	template <typename T>
+	inline T _raw_load_capability(uint64_t addr) {
+		// NOTE: a DMI load will not context switch (SystemC) and not modify the memory, hence should be able to
+		// postpone the lock after the dmi access
+		bus_lock->wait_for_access_rights(iss.get_hart_id());
+
+		for (auto &e : dmi_ranges) {
+			if (e.contains(addr)) {
+				quantum_keeper.inc(dmi_access_delay);
+				return e.load_capability<T>(addr);
+			}
+		}
+
+		assert( 0 && "TLM transactions not implemented yet" ); //spandan
+		/*
+		T ans;
+		_do_transaction(tlm::TLM_READ_COMMAND, addr, (uint8_t *)&ans, sizeof(T));
+		return ans;
+		*/
+	}
+
+	template <typename T>
+	inline void _raw_store_capability(uint64_t addr, T cs) {
+		bus_lock->wait_for_access_rights(iss.get_hart_id());
+
+		bool done = false;
+		for (auto &e : dmi_ranges) {
+			if (e.contains(addr)) {
+				quantum_keeper.inc(dmi_access_delay);
+				e.store_capability(addr, cs);
+				done = true;
+			}
+		}
+
+		if (!done)
+			assert( 0 && "TLM transactions not implemented yet" ); //spandan
+		/*
+			_do_transaction(tlm::TLM_WRITE_COMMAND, addr, (uint8_t *)&value, sizeof(T));
+		atomic_unlock();
+		*/
+	}
 /*spandan----------------------------------------------------------*/
 
 	template <typename T>
@@ -140,6 +182,16 @@ struct CombinedMemoryInterface : public sc_core::sc_module,
 	template <typename T>
     inline T _load_tags(uint64_t addr) {
         return _raw_load_tags<T>(v2p(addr, LOAD));
+    }
+
+	template <typename T>
+    inline T _load_capability(uint64_t addr) {
+        return _raw_load_capability<T>(v2p(addr, LOAD));
+    }
+
+	template <typename T>
+    inline void _store_capability(uint64_t addr, T cs) {
+        _raw_store_capability(v2p(addr, STORE), cs);
     }
 /*spandan-----------------------------------------*/
 
@@ -190,8 +242,14 @@ struct CombinedMemoryInterface : public sc_core::sc_module,
 		return _load_data<uint8_t>(addr);
 	}
 /*spandan--------------------------------------------*/
+	Capability load_capability(uint64_t addr) override {
+		return _load_capability<Capability>(addr);
+	}
 	uint32_t load_tags(uint64_t addr) override {
 		return _load_tags<uint32_t>(addr);
+	}
+	void store_capability(uint64_t addr, Capability cs) override {
+		_store_capability(addr, cs);
 	}
 /*spandan--------------------------------------------*/
 
