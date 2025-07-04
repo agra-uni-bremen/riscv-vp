@@ -168,7 +168,19 @@ class MemoryDMI {
 
 	template <typename T>
 	void store_capability(uint64_t addr, T cs) {
-		return;
+		//Not sure if this is needed---------------------------
+		if ( is_cap_not_aligned(addr) )
+			throw std::runtime_error("Alignment error at address " + std::to_string(addr));
+		//Not sure if this is needed---------------------------
+
+		uint8_t *dst = reinterpret_cast<uint8_t *>(get_mem_ptr_to_global_addr<T>(addr));
+		uint8_t offset = 0;
+
+		memcpy( (dst+offset), &(cs.addr), sizeof(cs.addr) );
+		offset += sizeof(cs.addr);
+		memcpy( (dst+offset), &(cs.caps), sizeof(cs.caps) );
+		
+		set_tag(addr, cs.tag);
 	}
 /*spandan------------------------------------------------*/
 
