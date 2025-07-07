@@ -276,6 +276,11 @@ enum Parts {
 	RD_SBC = 0x08,
 	RD_SHC = 0x09,
 	RD_SWC = 0x0a,
+	RD_SBDDC = 0x00,
+	RD_SHDDC = 0x01,
+	RD_SWDDC = 0x02,
+	RD_SCCAP = 0x0b,
+	RD_SCDDC = 0x03,
 
 	F7_SEAL = 0xb,
 	F7_UNSEAL = 0xc,
@@ -543,6 +548,11 @@ enum Mapping {
 	SBCAP,
 	SHCAP,
 	SWCAP,
+	SBDDC,
+	SHDDC,
+	SWDDC,
+	SCCAP,
+	SCDDC,
 /*spandan-----------------------------*/
 
 	NUMBER_OF_INSTRUCTIONS

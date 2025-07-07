@@ -472,6 +472,16 @@ constexpr uint32_t SHCAP_MASK = 0xfe007fff;
 constexpr uint32_t SHCAP_ENCODING = 0xf80004db;
 constexpr uint32_t SWCAP_MASK = 0xfe007fff;
 constexpr uint32_t SWCAP_ENCODING = 0xf800055b;
+constexpr uint32_t SBDDC_MASK = 0xfe007fff;
+constexpr uint32_t SBDDC_ENCODING = 0xf800005b;
+constexpr uint32_t SHDDC_MASK = 0xfe007fff;
+constexpr uint32_t SHDDC_ENCODING = 0xf80000db;
+constexpr uint32_t SWDDC_MASK = 0xfe007fff;
+constexpr uint32_t SWDDC_ENCODING = 0xf800015b;
+constexpr uint32_t SCCAP_MASK = 0xfe007fff;
+constexpr uint32_t SCCAP_ENCODING = 0xf80005db;
+constexpr uint32_t SCDDC_MASK = 0xfe007fff;
+constexpr uint32_t SCDDC_ENCODING = 0xf80001db;
 /*spandan------------------------------------------------------------------*/
 
 #define MATCH_AND_RETURN_INSTR2(instr, result)                     \
@@ -822,6 +832,11 @@ std::array<const char *, Opcode::NUMBER_OF_INSTRUCTIONS> Opcode::mappingStr = {
 	"SBCAP",
 	"SHCAP",
 	"SWCAP",
+	"SBDDC",
+	"SHDDC",
+	"SWDDC",
+	"SCCAP",
+	"SCDDC",
 /*spandan-----------------------------------------------------*/
 };
 
@@ -982,6 +997,11 @@ Opcode::Type Opcode::getType(Opcode::Mapping mapping) {
 		case SBCAP:
 		case SHCAP:
 		case SWCAP:
+		case SBDDC:
+		case SHDDC:
+		case SWDDC:
+		case SCCAP:
+		case SCDDC:
 		/*spandan---------------------------------------------*/
 			return Type::R;
 		case JALR:
@@ -1338,6 +1358,26 @@ struct InstructionFactory {
 
 	static T SWCAP(unsigned rs2, unsigned cs1) {
 		return T((0x0a << 7) | ((cs1 & 0x1f) << 15) | ((rs2 & 0x1f) << 20) | 91 | (0 << 12) | ((0x7c) << 25));
+	}
+
+	static T SBDDC(unsigned rs2, unsigned rs1) {
+		return T((0x00 << 7) | ((rs1 & 0x1f) << 15) | ((rs2 & 0x1f) << 20) | 91 | (0 << 12) | ((0x7c) << 25));
+	}
+
+	static T SHDDC(unsigned rs2, unsigned rs1) {
+		return T((0x01 << 7) | ((rs1 & 0x1f) << 15) | ((rs2 & 0x1f) << 20) | 91 | (0 << 12) | ((0x7c) << 25));
+	}
+
+	static T SWDDC(unsigned rs2, unsigned rs1) {
+		return T((0x02 << 7) | ((rs1 & 0x1f) << 15) | ((rs2 & 0x1f) << 20) | 91 | (0 << 12) | ((0x7c) << 25));
+	}
+
+	static T SCCAP(unsigned cs2, unsigned cs1) {
+		return T((0x0b << 7) | ((cs1 & 0x1f) << 15) | ((cs2 & 0x1f) << 20) | 91 | (0 << 12) | ((0x7c) << 25));
+	}
+
+	static T SCDDC(unsigned cs2, unsigned rs1) {
+		return T((0x03 << 7) | ((rs1 & 0x1f) << 15) | ((cs2 & 0x1f) << 20) | 91 | (0 << 12) | ((0x7c) << 25));
 	}
 /*spandan---------------------------------------------------------------------------------------------------------*/
 
@@ -1889,6 +1929,16 @@ Opcode::Mapping Instruction::decode_normal(Architecture arch) {
 									MATCH_AND_RETURN_INSTR(SHCAP);
 								case RD_SWC:
 									MATCH_AND_RETURN_INSTR(SWCAP);
+								case RD_SBDDC:
+									MATCH_AND_RETURN_INSTR(SBDDC);
+								case RD_SHDDC:
+									MATCH_AND_RETURN_INSTR(SHDDC);
+								case RD_SWDDC:
+									MATCH_AND_RETURN_INSTR(SWDDC);
+								case RD_SCCAP:
+									MATCH_AND_RETURN_INSTR(SCCAP);
+								case RD_SCDDC:
+									MATCH_AND_RETURN_INSTR(SCDDC);
 							}
 							break;
 

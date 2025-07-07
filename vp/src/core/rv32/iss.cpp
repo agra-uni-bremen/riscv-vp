@@ -874,7 +874,7 @@ void ISS::exec_step() {
 			int32_t offset = (instr.U_imm()) << 12;
 
 			bool fast_rep_check = set_offset(cd, offset, false);
-			regs[instr.rd()] = static_cast<uint32_t>(static_cast<uint64_t>(cd.addr) + offset);
+			regs[instr.rd()] = static_cast<uint32_t>(static_cast<int64_t>(cd.addr) + offset);
 			regs.cheri[instr.rd()] = cd.caps;
 
 			if (not(cd.tag) || not(fast_rep_check)) regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
@@ -904,7 +904,7 @@ void ISS::exec_step() {
 			int32_t offset = (instr.J_imm());
 
 			check_jal_exceptions(32, cd, offset);
-			pc = static_cast<uint32_t>(static_cast<uint64_t>(pc) + offset);
+			pc = static_cast<uint32_t>(static_cast<int64_t>(pc) + offset);
 			trap_check_pc_alignment();
 
 			bool fast_rep_check = set_offset(cd, 0, false);
@@ -937,7 +937,7 @@ void ISS::exec_step() {
 			auto clink = cpc;
 			bool link_tag = pc_tag;
 			int32_t offset = (instr.I_imm());
-			pc = static_cast<uint32_t>(static_cast<uint64_t>(regs[instr.rs1()]) + offset) & ~1;
+			pc = static_cast<uint32_t>(static_cast<int64_t>(regs[instr.rs1()]) + offset) & ~1;
 
 			cs1.addr = static_cast<uint32_t>(regs[instr.rs1()]);
 			cs1.caps = regs.cheri[instr.rs1()];
@@ -1067,7 +1067,44 @@ void ISS::exec_step() {
 
 			int32_t imm = (instr.S_imm());
 			check_csc_exceptions( (RS1), (RS2), cs1, cs2, imm);
-			str_addr = (static_cast<uint64_t>(cs1.addr) + imm);
+			str_addr = static_cast<uint64_t>(static_cast<int64_t>(cs1.addr) + imm);
+			//memory alignment exceptions are handled in dmi
+			mem->store_capability(str_addr, cs2);
+		} break;
+
+		case Opcode::SCCAP: {
+			Capability cs1,cs2;
+			uint64_t str_addr;
+
+			cs1.addr = static_cast<uint32_t>(regs[instr.rs1()]);
+			cs1.caps = regs.cheri[instr.rs1()];
+			cs1.tag = ( BIT_SINGLE( (regs.tags), (instr.rs1()) ) > 0 );
+
+			cs2.addr = static_cast<uint32_t>(regs[instr.rs2()]);
+			cs2.caps = regs.cheri[instr.rs2()];
+			cs2.tag = ( BIT_SINGLE( (regs.tags), (instr.rs2()) ) > 0 );
+
+			check_csc_exceptions( (RS1), (RS2), cs1, cs2, 0);
+			str_addr = static_cast<uint64_t>(cs1.addr);
+			//memory alignment exceptions are handled in dmi
+			mem->store_capability(str_addr, cs2);
+		} break;
+
+		case Opcode::SCDDC: {
+			Capability cs1,cs2;
+			uint64_t str_addr;
+
+			cs1.addr = pre_ddc;
+			cs1.caps = cpre_ddc;
+			cs1.tag = pre_ddc_tag;
+
+			cs2.addr = static_cast<uint32_t>(regs[instr.rs2()]);
+			cs2.caps = regs.cheri[instr.rs2()];
+			cs2.tag = ( BIT_SINGLE( (regs.tags), (instr.rs2()) ) > 0 );
+
+			int32_t imm = regs[instr.rs1()];
+			check_csc_exceptions( 33, (RS2), cs1, cs2, imm);
+			str_addr = static_cast<uint64_t>(static_cast<int64_t>(cs1.addr) + imm);
 			//memory alignment exceptions are handled in dmi
 			mem->store_capability(str_addr, cs2);
 		} break;
@@ -1105,6 +1142,47 @@ void ISS::exec_step() {
 			check_datastore_exceptions( (RS1), cs1, 4, 0);
 			trap_check_addr_alignment<4, false>(cs1.addr);
 			mem->store_word((cs1.addr), regs[instr.rs2()]);
+		} break;
+
+		case Opcode::SBDDC: {
+			Capability cs1;
+
+			cs1.addr = pre_ddc;
+			cs1.caps = cpre_ddc;
+			cs1.tag = pre_ddc_tag;
+			int32_t imm = regs[instr.rs1()];
+			
+			check_datastore_exceptions( 33, cs1, 1, imm );
+			uint64_t str_addr = static_cast<uint64_t>(static_cast<int64_t>(cs1.addr) + imm);
+			mem->store_byte(str_addr, regs[instr.rs2()]);
+		} break;
+
+		case Opcode::SHDDC: {
+			Capability cs1;
+
+			cs1.addr = pre_ddc;
+			cs1.caps = cpre_ddc;
+			cs1.tag = pre_ddc_tag;
+			int32_t imm = regs[instr.rs1()];
+			
+			check_datastore_exceptions( 33, cs1, 2, imm );
+			uint64_t str_addr = static_cast<uint64_t>(static_cast<int64_t>(cs1.addr) + imm);
+			trap_check_addr_alignment<2, false>(cs1.addr);
+			mem->store_half(str_addr, regs[instr.rs2()]);
+		} break;
+
+		case Opcode::SWDDC: {
+			Capability cs1;
+
+			cs1.addr = pre_ddc;
+			cs1.caps = cpre_ddc;
+			cs1.tag = pre_ddc_tag;
+			int32_t imm = regs[instr.rs1()];
+			
+			check_datastore_exceptions( 33, cs1, 4, imm );
+			uint64_t str_addr = static_cast<uint64_t>(static_cast<int64_t>(cs1.addr) + imm);
+			trap_check_addr_alignment<4, false>(cs1.addr);
+			mem->store_word(str_addr, regs[instr.rs2()]);
 		} break;
 /*spandan-----------------------------------------------------*/
 
@@ -1152,7 +1230,7 @@ void ISS::exec_step() {
 			int32_t imm = (instr.I_imm());
 
 			check_clc_exceptions( (RS1), cs1, imm);
-			ld_addr = (static_cast<uint64_t>(cs1.addr) + imm);
+			ld_addr = static_cast<uint64_t>(static_cast<int64_t>(cs1.addr) + imm);
 			//memory alignment exceptions are handled in dmi
 			cd = mem->load_capability(ld_addr);
 
@@ -1195,7 +1273,7 @@ void ISS::exec_step() {
 			int32_t imm = regs[instr.rs1()];
 
 			check_clc_exceptions( 33, cs1, imm);
-			ld_addr = (static_cast<uint64_t>(cs1.addr) + imm);
+			ld_addr = static_cast<uint64_t>(static_cast<int64_t>(cs1.addr) + imm);
 			//memory alignment exceptions are handled in dmi
 			cd = mem->load_capability(ld_addr);
 
@@ -1294,7 +1372,7 @@ void ISS::exec_step() {
 			
 			check_dataload_exceptions( 33, cs1, 1, imm );
 
-			uint32_t ld_addr = static_cast<uint32_t>(static_cast<uint64_t>(cs1.addr) + imm);
+			uint32_t ld_addr = static_cast<uint32_t>(static_cast<int64_t>(cs1.addr) + imm);
 			regs[instr.rd()] = mem->load_byte(ld_addr);
 			//Not sure if needed
 			regs.cheri[instr.rd()] = 0;
@@ -1310,7 +1388,7 @@ void ISS::exec_step() {
 			int32_t imm = regs[instr.rs1()];
 			
 			check_dataload_exceptions( 33, cs1, 2, imm );
-			uint32_t ld_addr = static_cast<uint32_t>(static_cast<uint64_t>(cs1.addr) + imm);
+			uint32_t ld_addr = static_cast<uint32_t>(static_cast<int64_t>(cs1.addr) + imm);
 			trap_check_addr_alignment<2, true>(ld_addr);
 
 			regs[instr.rd()] = mem->load_half(ld_addr);
@@ -1328,7 +1406,7 @@ void ISS::exec_step() {
 			int32_t imm = regs[instr.rs1()];
 			
 			check_dataload_exceptions( 33, cs1, 4, imm );
-			uint32_t ld_addr = static_cast<uint32_t>(static_cast<uint64_t>(cs1.addr) + imm);
+			uint32_t ld_addr = static_cast<uint32_t>(static_cast<int64_t>(cs1.addr) + imm);
 			trap_check_addr_alignment<4, true>(ld_addr);
 
 			regs[instr.rd()] = mem->load_word(ld_addr);
@@ -1347,7 +1425,7 @@ void ISS::exec_step() {
 			
 			check_dataload_exceptions( 33, cs1, 1, imm );
 
-			uint32_t ld_addr = static_cast<uint32_t>(static_cast<uint64_t>(cs1.addr) + imm);
+			uint32_t ld_addr = static_cast<uint32_t>(static_cast<int64_t>(cs1.addr) + imm);
 			regs[instr.rd()] = mem->load_ubyte(ld_addr);
 			//Not sure if needed
 			regs.cheri[instr.rd()] = 0;
@@ -1363,7 +1441,7 @@ void ISS::exec_step() {
 			int32_t imm = regs[instr.rs1()];
 			
 			check_dataload_exceptions( 33, cs1, 2, imm );
-			uint32_t ld_addr = static_cast<uint32_t>(static_cast<uint64_t>(cs1.addr) + imm);
+			uint32_t ld_addr = static_cast<uint32_t>(static_cast<int64_t>(cs1.addr) + imm);
 			trap_check_addr_alignment<2, true>(ld_addr);
 
 			regs[instr.rd()] = mem->load_uhalf(ld_addr);
@@ -3357,8 +3435,8 @@ void ISS::check_datastore_exceptions(uint32_t regnum, Capability cs1, uint8_t si
 		raise_trap(EXC_SEAL_VIOLATE, xtval_reg);
 	}
 	else if (BIT_SINGLE(cs1_perms, PERMIT_STORE) == 0) {
-		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_LOAD_VIOLATE);
-		raise_trap(EXC_PERM_LOAD_VIOLATE, xtval_reg);
+		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_STORE_VIOLATE);
+		raise_trap(EXC_PERM_STORE_VIOLATE, xtval_reg);
 	}
 	else if ( basecheck < cs1_base ){
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);

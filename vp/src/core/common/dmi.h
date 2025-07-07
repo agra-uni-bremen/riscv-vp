@@ -154,13 +154,13 @@ class MemoryDMI {
 		//T is a capability, no longer of integral type
 		//static_assert(std::is_integral<T>::value, "integer type required"); 
 		T ans;
-		uint8_t offset = 0;
+		uint8_t field_offset = 0;
 		T *src = get_mem_ptr_to_global_addr<T>(addr); //The actual addr is offset by tag space
 		// use memcpy to avoid problems with unaligned loads into standard C++ data types
 		// see: https://blog.quarkslab.com/unaligned-accesses-in-cc-what-why-and-solutions-to-do-it-properly.html
-		memcpy(&(ans.addr), (src + offset), sizeof(ans.addr));
-		offset += sizeof(ans.addr);
-		memcpy(&(ans.caps), (src + offset), sizeof(ans.caps));
+		memcpy(&(ans.addr), (src + field_offset), sizeof(ans.addr));
+		field_offset += sizeof(ans.addr);
+		memcpy(&(ans.caps), (src + field_offset), sizeof(ans.caps));
 		ans.tag = get_tag(addr);
 
 		return ans;
@@ -174,11 +174,11 @@ class MemoryDMI {
 		//Not sure if this is needed---------------------------
 
 		uint8_t *dst = reinterpret_cast<uint8_t *>(get_mem_ptr_to_global_addr<T>(addr));
-		uint8_t offset = 0;
+		uint8_t field_offset = 0;
 
-		memcpy( (dst+offset), &(cs.addr), sizeof(cs.addr) );
-		offset += sizeof(cs.addr);
-		memcpy( (dst+offset), &(cs.caps), sizeof(cs.caps) );
+		memcpy( (dst+field_offset), &(cs.addr), sizeof(cs.addr) );
+		field_offset += sizeof(cs.addr);
+		memcpy( (dst+field_offset), &(cs.caps), sizeof(cs.caps) );
 		
 		set_tag(addr, cs.tag);
 	}
