@@ -155,6 +155,7 @@ struct CombinedMemoryInterface : public sc_core::sc_module,
 			}
 		}
 
+		assert( 0 && "TLM transactions not implemented yet" ); //spandan
 		T ans;
 		_do_transaction(tlm::TLM_READ_COMMAND, addr, (uint8_t *)&ans, sizeof(T));
 		return ans;
@@ -173,8 +174,10 @@ struct CombinedMemoryInterface : public sc_core::sc_module,
 			}
 		}
 
-		if (!done)
+		if (!done) {
+			assert( 0 && "TLM transactions not implemented yet" ); //spandan
 			_do_transaction(tlm::TLM_WRITE_COMMAND, addr, (uint8_t *)&value, sizeof(T));
+		}
 		atomic_unlock();
 	}
 

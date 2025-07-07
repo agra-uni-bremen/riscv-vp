@@ -198,6 +198,8 @@ class MemoryDMI {
 	template <typename T>
 	void store(uint64_t addr, T value) {
 		static_assert(std::is_integral<T>::value, "integer type required");
+
+		set_tag(addr, false); //spandan: when data is stored, tag is set to 0 (needed?)
 		T *dst = get_mem_ptr_to_global_addr<T>(addr);
 		memcpy(dst, &value, sizeof(value));
 	}

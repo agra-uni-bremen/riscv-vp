@@ -437,7 +437,41 @@ constexpr uint32_t CREPALIGNMASK_ENCODING = 0xfe90005b;
 constexpr uint32_t CLOADTAGS_MASK = 0xfff0707f;
 constexpr uint32_t CLOADTAGS_ENCODING = 0xff20005b;
 
-//Capability mode
+//Capability mode: Original RISC-V instructions are modified like JAL -> CJAL
+
+//Load
+constexpr uint32_t LBCAP_MASK = 0xfff0707f;
+constexpr uint32_t LBCAP_ENCODING = 0xfa80005b;
+constexpr uint32_t LHCAP_MASK = 0xfff0707f;
+constexpr uint32_t LHCAP_ENCODING = 0xfa90005b;
+constexpr uint32_t LWCAP_MASK = 0xfff0707f;
+constexpr uint32_t LWCAP_ENCODING = 0xfaa0005b;
+constexpr uint32_t LBUCAP_MASK = 0xfff0707f;
+constexpr uint32_t LBUCAP_ENCODING = 0xfac0005b;
+constexpr uint32_t LHUCAP_MASK = 0xfff0707f;
+constexpr uint32_t LHUCAP_ENCODING = 0xfad0005b;
+constexpr uint32_t LBDDC_MASK = 0xfff0707f;
+constexpr uint32_t LBDDC_ENCODING = 0xfa00005b;
+constexpr uint32_t LHDDC_MASK = 0xfff0707f;
+constexpr uint32_t LHDDC_ENCODING = 0xfa10005b;
+constexpr uint32_t LWDDC_MASK = 0xfff0707f;
+constexpr uint32_t LWDDC_ENCODING = 0xfa20005b;
+constexpr uint32_t LBUDDC_MASK = 0xfff0707f;
+constexpr uint32_t LBUDDC_ENCODING = 0xfa40005b;
+constexpr uint32_t LHUDDC_MASK = 0xfff0707f;
+constexpr uint32_t LHUDDC_ENCODING = 0xfa50005b;
+constexpr uint32_t LCCAP_MASK = 0xfff0707f;
+constexpr uint32_t LCCAP_ENCODING = 0xfab0005b;
+constexpr uint32_t LCDDC_MASK = 0xfff0707f;
+constexpr uint32_t LCDDC_ENCODING = 0xfa30005b;
+
+//Store
+constexpr uint32_t SBCAP_MASK = 0xfe007fff;
+constexpr uint32_t SBCAP_ENCODING = 0xf800045b;
+constexpr uint32_t SHCAP_MASK = 0xfe007fff;
+constexpr uint32_t SHCAP_ENCODING = 0xf80004db;
+constexpr uint32_t SWCAP_MASK = 0xfe007fff;
+constexpr uint32_t SWCAP_ENCODING = 0xf800055b;
 /*spandan------------------------------------------------------------------*/
 
 #define MATCH_AND_RETURN_INSTR2(instr, result)                     \
@@ -769,6 +803,25 @@ std::array<const char *, Opcode::NUMBER_OF_INSTRUCTIONS> Opcode::mappingStr = {
 
 	//Tag-memory access
 	"CLOADTAGS",
+
+	//Load
+	"LBCAP",
+	"LHCAP",
+	"LWCAP",
+	"LBUCAP",
+	"LHUCAP",
+	"LBDDC",
+	"LHDDC",
+	"LWDDC",
+	"LBUDDC",
+	"LHUDDC",
+	"LCCAP",
+	"LCDDC",
+
+	//Store
+	"SBCAP",
+	"SHCAP",
+	"SWCAP",
 /*spandan-----------------------------------------------------*/
 };
 
@@ -914,6 +967,21 @@ Opcode::Type Opcode::getType(Opcode::Mapping mapping) {
 		case CROUNDREPLEN:
 		case CREPALIGNMASK:
 		case CLOADTAGS:
+		case LBCAP:
+		case LHCAP:
+		case LWCAP:
+		case LBUCAP:
+		case LHUCAP:
+		case LBDDC:
+		case LHDDC:
+		case LWDDC:
+		case LBUDDC:
+		case LHUDDC:
+		case LCCAP:
+		case LCDDC:
+		case SBCAP:
+		case SHCAP:
+		case SWCAP:
 		/*spandan---------------------------------------------*/
 			return Type::R;
 		case JALR:
@@ -1212,6 +1280,65 @@ struct InstructionFactory {
 		return T(((rd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | ((0x12) << 20) | 91 | (0 << 12) | ((0x7f) << 25));
 	}
 
+	static T LBCAP(unsigned rd, unsigned cs1) {
+		return T(((rd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | ((0x08) << 20) | 91 | (0 << 12) | ((0x7d) << 25));
+	}
+
+	static T LHCAP(unsigned rd, unsigned cs1) {
+		return T(((rd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | ((0x09) << 20) | 91 | (0 << 12) | ((0x7d) << 25));
+	}
+
+	static T LWCAP(unsigned rd, unsigned cs1) {
+		return T(((rd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | ((0x0a) << 20) | 91 | (0 << 12) | ((0x7d) << 25));
+	}
+
+	static T LBUCAP(unsigned rd, unsigned cs1) {
+		return T(((rd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | ((0x0c) << 20) | 91 | (0 << 12) | ((0x7d) << 25));
+	}
+
+	static T LHUCAP(unsigned rd, unsigned cs1) {
+		return T(((rd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | ((0x0d) << 20) | 91 | (0 << 12) | ((0x7d) << 25));
+	}
+
+	static T LBDDC(unsigned rd, unsigned rs1) {
+		return T(((rd & 0x1f) << 7) | ((rs1 & 0x1f) << 15) | ((0x00) << 20) | 91 | (0 << 12) | ((0x7d) << 25));
+	}
+
+	static T LHDDC(unsigned rd, unsigned rs1) {
+		return T(((rd & 0x1f) << 7) | ((rs1 & 0x1f) << 15) | ((0x01) << 20) | 91 | (0 << 12) | ((0x7d) << 25));
+	}
+
+	static T LWDDC(unsigned rd, unsigned rs1) {
+		return T(((rd & 0x1f) << 7) | ((rs1 & 0x1f) << 15) | ((0x02) << 20) | 91 | (0 << 12) | ((0x7d) << 25));
+	}
+
+	static T LBUDDC(unsigned rd, unsigned rs1) {
+		return T(((rd & 0x1f) << 7) | ((rs1 & 0x1f) << 15) | ((0x04) << 20) | 91 | (0 << 12) | ((0x7d) << 25));
+	}
+
+	static T LHUDDC(unsigned rd, unsigned rs1) {
+		return T(((rd & 0x1f) << 7) | ((rs1 & 0x1f) << 15) | ((0x05) << 20) | 91 | (0 << 12) | ((0x7d) << 25));
+	}
+
+	static T LCCAP(unsigned cd, unsigned cs1) {
+		return T(((cd & 0x1f) << 7) | ((cs1 & 0x1f) << 15) | ((0x0b) << 20) | 91 | (0 << 12) | ((0x7d) << 25));
+	}
+
+	static T LCDDC(unsigned cd, unsigned rs1) {
+		return T(((cd & 0x1f) << 7) | ((rs1 & 0x1f) << 15) | ((0x03) << 20) | 91 | (0 << 12) | ((0x7d) << 25));
+	}
+
+	static T SBCAP(unsigned rs2, unsigned cs1) {
+		return T((0x08 << 7) | ((cs1 & 0x1f) << 15) | ((rs2 & 0x1f) << 20) | 91 | (0 << 12) | ((0x7c) << 25));
+	}
+
+	static T SHCAP(unsigned rs2, unsigned cs1) {
+		return T((0x09 << 7) | ((cs1 & 0x1f) << 15) | ((rs2 & 0x1f) << 20) | 91 | (0 << 12) | ((0x7c) << 25));
+	}
+
+	static T SWCAP(unsigned rs2, unsigned cs1) {
+		return T((0x0a << 7) | ((cs1 & 0x1f) << 15) | ((rs2 & 0x1f) << 20) | 91 | (0 << 12) | ((0x7c) << 25));
+	}
 /*spandan---------------------------------------------------------------------------------------------------------*/
 
 	static T LW(unsigned rd, unsigned rs1, int I_imm) {
@@ -1725,6 +1852,46 @@ Opcode::Mapping Instruction::decode_normal(Architecture arch) {
 
 				case F3_INSPECT:
 					switch (instr.funct7()) {
+						case F7_LDC:
+							switch (instr.inspect2()) {
+								case RS2_LBC:
+									MATCH_AND_RETURN_INSTR(LBCAP);
+								case RS2_LHC:
+									MATCH_AND_RETURN_INSTR(LHCAP);
+								case RS2_LWC:
+									MATCH_AND_RETURN_INSTR(LWCAP);
+								case RS2_LBUC:
+									MATCH_AND_RETURN_INSTR(LBUCAP);
+								case RS2_LHUC:
+									MATCH_AND_RETURN_INSTR(LHUCAP);
+								case RS2_LBDDC:
+									MATCH_AND_RETURN_INSTR(LBDDC);
+								case RS2_LHDDC:
+									MATCH_AND_RETURN_INSTR(LHDDC);
+								case RS2_LWDDC:
+									MATCH_AND_RETURN_INSTR(LWDDC);
+								case RS2_LBUDDC:
+									MATCH_AND_RETURN_INSTR(LBUDDC);
+								case RS2_LHUDDC:
+									MATCH_AND_RETURN_INSTR(LHUDDC);
+								case RS2_LCCAP:
+									MATCH_AND_RETURN_INSTR(LCCAP);
+								case RS2_LCDDC:
+									MATCH_AND_RETURN_INSTR(LCDDC);
+							}
+							break;
+
+						case F7_SDC:
+							switch (instr.inspectd()) {
+								case RD_SBC:
+									MATCH_AND_RETURN_INSTR(SBCAP);
+								case RD_SHC:
+									MATCH_AND_RETURN_INSTR(SHCAP);
+								case RD_SWC:
+									MATCH_AND_RETURN_INSTR(SWCAP);
+							}
+							break;
+
 						case F7_INSPECT:
 							switch (instr.inspect2()) {
 								case RS2_CGETPERM:

@@ -116,6 +116,26 @@ ISS::ISS(uint32_t hart_id, bool use_E_base_isa) : systemc_name("Core-" + std::to
 	const sc_core::sc_time memory_access_cycles = 4 * cycle_time;
 	const sc_core::sc_time mul_div_cycles = 8 * cycle_time;
 
+/*spandan-------------------------------------------*/
+	/*
+	instr_cycles[Opcode::LBCAP] = memory_access_cycles;
+	instr_cycles[Opcode::LHCAP] = memory_access_cycles;
+	instr_cycles[Opcode::LWCAP] = memory_access_cycles;
+	instr_cycles[Opcode::LBUCAP] = memory_access_cycles;
+	instr_cycles[Opcode::LHUCAP] = memory_access_cycles;
+	instr_cycles[Opcode::LBDDC] = memory_access_cycles;
+	instr_cycles[Opcode::LHDDC] = memory_access_cycles;
+	instr_cycles[Opcode::LWDDC] = memory_access_cycles;
+	instr_cycles[Opcode::LBUDDC] = memory_access_cycles;
+	instr_cycles[Opcode::LHUDDC] = memory_access_cycles;
+	instr_cycles[Opcode::SBCAP] = memory_access_cycles;
+	instr_cycles[Opcode::SHCAP] = memory_access_cycles;
+	instr_cycles[Opcode::SWCAP] = memory_access_cycles;
+	instr_cycles[Opcode::SBDDC] = memory_access_cycles;
+	instr_cycles[Opcode::SHDDC] = memory_access_cycles;
+	instr_cycles[Opcode::SWDDC] = memory_access_cycles;
+	*/
+/*spandan-------------------------------------------*/
 	instr_cycles[Opcode::LB] = memory_access_cycles;
 	instr_cycles[Opcode::LBU] = memory_access_cycles;
 	instr_cycles[Opcode::LH] = memory_access_cycles;
@@ -1051,6 +1071,41 @@ void ISS::exec_step() {
 			//memory alignment exceptions are handled in dmi
 			mem->store_capability(str_addr, cs2);
 		} break;
+
+		case Opcode::SBCAP: {
+			Capability cs1;
+
+			cs1.addr = static_cast<uint32_t>(regs[instr.rs1()]);
+			cs1.caps = regs.cheri[instr.rs1()];
+			cs1.tag = ( BIT_SINGLE( (regs.tags), (instr.rs1()) ) > 0 );
+			
+			check_datastore_exceptions( (RS1), cs1, 1, 0);
+			mem->store_byte((cs1.addr), regs[instr.rs2()]);
+		} break;
+
+		case Opcode::SHCAP: {
+			Capability cs1;
+
+			cs1.addr = static_cast<uint32_t>(regs[instr.rs1()]);
+			cs1.caps = regs.cheri[instr.rs1()];
+			cs1.tag = ( BIT_SINGLE( (regs.tags), (instr.rs1()) ) > 0 );
+			
+			check_datastore_exceptions( (RS1), cs1, 2, 0);
+			trap_check_addr_alignment<2, false>(cs1.addr);
+			mem->store_half((cs1.addr), regs[instr.rs2()]);
+		} break;
+
+		case Opcode::SWCAP: {
+			Capability cs1;
+
+			cs1.addr = static_cast<uint32_t>(regs[instr.rs1()]);
+			cs1.caps = regs.cheri[instr.rs1()];
+			cs1.tag = ( BIT_SINGLE( (regs.tags), (instr.rs1()) ) > 0 );
+			
+			check_datastore_exceptions( (RS1), cs1, 4, 0);
+			trap_check_addr_alignment<4, false>(cs1.addr);
+			mem->store_word((cs1.addr), regs[instr.rs2()]);
+		} break;
 /*spandan-----------------------------------------------------*/
 
 		case Opcode::SB: {
@@ -1106,6 +1161,215 @@ void ISS::exec_step() {
 			regs.cheri[instr.rd()] = cd.caps;
 			if (cd.tag) regs.tags = SET_BIT( (regs.tags), (instr.rd()) );
 			else regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+		} break;
+
+		case Opcode::LCCAP: {
+			Capability cs1, cd;
+			uint64_t ld_addr;
+
+			cs1.addr = static_cast<uint32_t>(regs[instr.rs1()]);
+			cs1.caps = regs.cheri[instr.rs1()];
+			cs1.tag = ( BIT_SINGLE( (regs.tags), (instr.rs1()) ) > 0 );
+			uint32_t cs1_perms = BIT_SLICE( (cs1.caps), CAP_PERM_TOP, CAP_PERM_BOT);
+
+			check_clc_exceptions( (RS1), cs1, 0);
+			ld_addr = static_cast<uint64_t>(cs1.addr);
+			//memory alignment exceptions are handled in dmi
+			cd = mem->load_capability(ld_addr);
+
+			if (BIT_SINGLE(cs1_perms, PERMIT_LOAD_CAP) == 0) cd.tag = false;
+			regs[instr.rd()] = cd.addr;
+			regs.cheri[instr.rd()] = cd.caps;
+			if (cd.tag) regs.tags = SET_BIT( (regs.tags), (instr.rd()) );
+			else regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+		} break;
+
+		case Opcode::LCDDC: {
+			Capability cs1, cd;
+			uint64_t ld_addr;
+
+			cs1.addr = pre_ddc;
+			cs1.caps = cpre_ddc;
+			cs1.tag = pre_ddc_tag;
+			uint32_t cs1_perms = BIT_SLICE( (cs1.caps), CAP_PERM_TOP, CAP_PERM_BOT);
+			int32_t imm = regs[instr.rs1()];
+
+			check_clc_exceptions( 33, cs1, imm);
+			ld_addr = (static_cast<uint64_t>(cs1.addr) + imm);
+			//memory alignment exceptions are handled in dmi
+			cd = mem->load_capability(ld_addr);
+
+			if (BIT_SINGLE(cs1_perms, PERMIT_LOAD_CAP) == 0) cd.tag = false;
+			regs[instr.rd()] = cd.addr;
+			regs.cheri[instr.rd()] = cd.caps;
+			if (cd.tag) regs.tags = SET_BIT( (regs.tags), (instr.rd()) );
+			else regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+		} break;
+
+		case Opcode::LBCAP: {
+			Capability cs1;
+			
+			cs1.addr = static_cast<uint32_t>(regs[instr.rs1()]);
+			cs1.caps = regs.cheri[instr.rs1()];
+			cs1.tag = ( BIT_SINGLE( (regs.tags), (instr.rs1()) ) > 0 );
+			
+			check_dataload_exceptions( (RS1), cs1, 1, 0 );
+
+			regs[instr.rd()] = mem->load_byte(cs1.addr);
+			//Not sure if needed
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+		} break;
+
+		case Opcode::LHCAP: {
+			Capability cs1;
+			
+			cs1.addr = static_cast<uint32_t>(regs[instr.rs1()]);
+			cs1.caps = regs.cheri[instr.rs1()];
+			cs1.tag = ( BIT_SINGLE( (regs.tags), (instr.rs1()) ) > 0 );
+			
+			check_dataload_exceptions( (RS1), cs1, 2, 0 );
+			trap_check_addr_alignment<2, true>(cs1.addr);
+
+			regs[instr.rd()] = mem->load_half(cs1.addr);
+			//Not sure if needed
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+		} break;
+
+		case Opcode::LWCAP: {
+			Capability cs1;
+			
+			cs1.addr = static_cast<uint32_t>(regs[instr.rs1()]);
+			cs1.caps = regs.cheri[instr.rs1()];
+			cs1.tag = ( BIT_SINGLE( (regs.tags), (instr.rs1()) ) > 0 );
+			
+			check_dataload_exceptions( (RS1), cs1, 4, 0 );
+			trap_check_addr_alignment<4, true>(cs1.addr);
+
+			regs[instr.rd()] = mem->load_word(cs1.addr);
+			//Not sure if needed
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+		} break;
+
+		case Opcode::LBUCAP: {
+			Capability cs1;
+			
+			cs1.addr = static_cast<uint32_t>(regs[instr.rs1()]);
+			cs1.caps = regs.cheri[instr.rs1()];
+			cs1.tag = ( BIT_SINGLE( (regs.tags), (instr.rs1()) ) > 0 );
+			
+			check_dataload_exceptions( (RS1), cs1, 1, 0 );
+
+			regs[instr.rd()] = mem->load_ubyte(cs1.addr);
+			//Not sure if needed
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+		} break;
+
+		case Opcode::LHUCAP: {
+			Capability cs1;
+			
+			cs1.addr = static_cast<uint32_t>(regs[instr.rs1()]);
+			cs1.caps = regs.cheri[instr.rs1()];
+			cs1.tag = ( BIT_SINGLE( (regs.tags), (instr.rs1()) ) > 0 );
+			
+			check_dataload_exceptions( (RS1), cs1, 2, 0 );
+			trap_check_addr_alignment<2, true>(cs1.addr);
+
+			regs[instr.rd()] = mem->load_uhalf(cs1.addr);
+			//Not sure if needed
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+		} break;
+
+		case Opcode::LBDDC: {
+			Capability cs1;
+			
+			cs1.addr = pre_ddc;
+			cs1.caps = cpre_ddc;
+			cs1.tag = pre_ddc_tag;
+			int32_t imm = regs[instr.rs1()];
+			
+			check_dataload_exceptions( 33, cs1, 1, imm );
+
+			uint32_t ld_addr = static_cast<uint32_t>(static_cast<uint64_t>(cs1.addr) + imm);
+			regs[instr.rd()] = mem->load_byte(ld_addr);
+			//Not sure if needed
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+		} break;
+
+		case Opcode::LHDDC: {
+			Capability cs1;
+			
+			cs1.addr = pre_ddc;
+			cs1.caps = cpre_ddc;
+			cs1.tag = pre_ddc_tag;
+			int32_t imm = regs[instr.rs1()];
+			
+			check_dataload_exceptions( 33, cs1, 2, imm );
+			uint32_t ld_addr = static_cast<uint32_t>(static_cast<uint64_t>(cs1.addr) + imm);
+			trap_check_addr_alignment<2, true>(ld_addr);
+
+			regs[instr.rd()] = mem->load_half(ld_addr);
+			//Not sure if needed
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+		} break;
+
+		case Opcode::LWDDC: {
+			Capability cs1;
+			
+			cs1.addr = pre_ddc;
+			cs1.caps = cpre_ddc;
+			cs1.tag = pre_ddc_tag;
+			int32_t imm = regs[instr.rs1()];
+			
+			check_dataload_exceptions( 33, cs1, 4, imm );
+			uint32_t ld_addr = static_cast<uint32_t>(static_cast<uint64_t>(cs1.addr) + imm);
+			trap_check_addr_alignment<4, true>(ld_addr);
+
+			regs[instr.rd()] = mem->load_word(ld_addr);
+			//Not sure if needed
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+		} break;
+
+		case Opcode::LBUDDC: {
+			Capability cs1;
+			
+			cs1.addr = pre_ddc;
+			cs1.caps = cpre_ddc;
+			cs1.tag = pre_ddc_tag;
+			int32_t imm = regs[instr.rs1()];
+			
+			check_dataload_exceptions( 33, cs1, 1, imm );
+
+			uint32_t ld_addr = static_cast<uint32_t>(static_cast<uint64_t>(cs1.addr) + imm);
+			regs[instr.rd()] = mem->load_ubyte(ld_addr);
+			//Not sure if needed
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+		} break;
+
+		case Opcode::LHUDDC: {
+			Capability cs1;
+			
+			cs1.addr = pre_ddc;
+			cs1.caps = cpre_ddc;
+			cs1.tag = pre_ddc_tag;
+			int32_t imm = regs[instr.rs1()];
+			
+			check_dataload_exceptions( 33, cs1, 2, imm );
+			uint32_t ld_addr = static_cast<uint32_t>(static_cast<uint64_t>(cs1.addr) + imm);
+			trap_check_addr_alignment<2, true>(ld_addr);
+
+			regs[instr.rd()] = mem->load_uhalf(ld_addr);
+			//Not sure if needed
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
 		} break;
 /*spandan------------------------------------------------------*/
 
@@ -2992,6 +3256,39 @@ void ISS::check_clc_exceptions(uint32_t regnum, Capability cs1, int32_t imm) {
 }
 
 
+//Raise trap for data load exceptions
+void ISS::check_dataload_exceptions(uint32_t regnum, Capability cs1, uint8_t size, int32_t imm) {
+	uint32_t xtval_reg = replace_bits( (csrs.mtval.reg), CAP_ID_BOT, CAP_ID_TOP, regnum);
+	uint32_t cs1_perms = BIT_SLICE( (cs1.caps), CAP_PERM_TOP, CAP_PERM_BOT);
+	uint32_t cs1_base = get_base((cs1.addr), (cs1.caps));
+	uint32_t cs1_top = get_top((cs1.addr), (cs1.caps));
+	uint8_t cs1_otype = BIT_SLICE( (cs1.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT );
+	int64_t basecheck = static_cast<int64_t>(cs1.addr) + imm;
+
+	if (not(cs1.tag)) {
+		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_TAG_VIOLATE);
+		raise_trap(EXC_TAG_VIOLATE, xtval_reg);
+	}
+	else if (cs1_otype != Unsealed) {
+		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_SEAL_VIOLATE);
+		raise_trap(EXC_SEAL_VIOLATE, xtval_reg);
+	}
+	else if (BIT_SINGLE(cs1_perms, PERMIT_LOAD) == 0) {
+		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_LOAD_VIOLATE);
+		raise_trap(EXC_PERM_LOAD_VIOLATE, xtval_reg);
+	}
+	else if ( basecheck < cs1_base ){
+		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
+		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
+	}
+	else if ( (basecheck + size) > cs1_top ) {
+		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
+		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
+	}
+	else return;
+}
+
+
 //Raise trap for [C]SC exceptions
 void ISS::check_csc_exceptions(uint32_t regnum1, uint32_t regnum2, Capability cs1, Capability cs2, int32_t imm) {
 	uint32_t xtval_reg1 = replace_bits( (csrs.mtval.reg), CAP_ID_BOT, CAP_ID_TOP, regnum1);
@@ -3037,6 +3334,39 @@ void ISS::check_csc_exceptions(uint32_t regnum1, uint32_t regnum2, Capability cs
 	else if ( (basecheck + (CAP_LEN/8)) > cs1_top ) {
 		xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
 		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg1);
+	}
+	else return;
+}
+
+
+//Raise trap for data store exceptions
+void ISS::check_datastore_exceptions(uint32_t regnum, Capability cs1, uint8_t size, int32_t imm) {
+	uint32_t xtval_reg = replace_bits( (csrs.mtval.reg), CAP_ID_BOT, CAP_ID_TOP, regnum);
+	uint32_t cs1_perms = BIT_SLICE( (cs1.caps), CAP_PERM_TOP, CAP_PERM_BOT);
+	uint32_t cs1_base = get_base((cs1.addr), (cs1.caps));
+	uint32_t cs1_top = get_top((cs1.addr), (cs1.caps));
+	uint8_t cs1_otype = BIT_SLICE( (cs1.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT );
+	int64_t basecheck = static_cast<int64_t>(cs1.addr) + imm;
+
+	if (not(cs1.tag)) {
+		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_TAG_VIOLATE);
+		raise_trap(EXC_TAG_VIOLATE, xtval_reg);
+	}
+	else if (cs1_otype != Unsealed) {
+		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_SEAL_VIOLATE);
+		raise_trap(EXC_SEAL_VIOLATE, xtval_reg);
+	}
+	else if (BIT_SINGLE(cs1_perms, PERMIT_STORE) == 0) {
+		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_LOAD_VIOLATE);
+		raise_trap(EXC_PERM_LOAD_VIOLATE, xtval_reg);
+	}
+	else if ( basecheck < cs1_base ){
+		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
+		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
+	}
+	else if ( (basecheck + size) > cs1_top ) {
+		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
+		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
 	}
 	else return;
 }
