@@ -114,6 +114,7 @@ unsigned buildCap(Capability newcap, unsigned authority) {
 		CapEncoding C = create_ddc_aux();
 		C = setPerms(C, newcap.perms);
 		C = setOtype(C, newcap.otype);
+		unsigned mem_addr = 0x10;
 		asm volatile (
 		    "add a2, zero, %[x]\n\t"
 		    "csethigh a2, a2, %[y]\n\t"
@@ -122,11 +123,14 @@ unsigned buildCap(Capability newcap, unsigned authority) {
 		    "cbuildcap a3, zero, a2\n\t" /* authority is cs1 */
 		    "cgetbase t0, a3\n\t"
 		    "cgettop t1, a3\n\t"
+		    "scddc %[addr], a3\n\t"
+		    "lcddc a4, %[addr]\n\t"
 		    : /* Outputs */
 		    : [x] "r" (newcap.base), 
 		      [y] "r" (C.caps),
 		      [l] "r" (newcap.len),
-		      [z] "r" (newcap.addr) /* Inputs */
+		      [z] "r" (newcap.addr),
+		      [addr] "r" (mem_addr) /* Inputs */
 		    : "t0", "t1", "a2", "a3"  /* Clobbers */
 		);
 		return (1);
