@@ -159,7 +159,9 @@ void ISS::exec_step() {
 	assert(((pc & ~pc_alignment_mask()) == 0) && "misaligned instruction");
 
 	try {
-		uint32_t mem_word = instr_mem->load_instr(pc);
+		uint32_t mem_word;
+		if(instr_dmi) mem_word = instr_mem->load_instr_dmi(pc);
+		else mem_word = instr_mem->load_instr(pc);
 		instr = Instruction(mem_word);
 	} catch (SimulationTrap &e) {
 		op = Opcode::UNDEF;

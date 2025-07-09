@@ -35,6 +35,8 @@ $(EXECUTABLE): $(OBJECTS)
 	$(CXX) $(DEBUGFLAG) $(CPPFLAGS) $(CXXFLAGS) -c $<
 
 ########################################################################
+vp_flags:
+	echo $(VP_FLAGS)
 
 sim: $(SIM_TARGET)
 sim-default: $(EXECUTABLE)

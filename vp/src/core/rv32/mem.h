@@ -16,7 +16,7 @@ struct InstrMemoryProxy : public instr_memory_if {
 
 	InstrMemoryProxy(const MemoryDMI &dmi, ISS &owner) : dmi(dmi), quantum_keeper(owner.quantum_keeper) {}
 
-	virtual uint32_t load_instr(uint64_t pc) override {
+	virtual uint32_t load_instr_dmi(uint64_t pc) override { //spandan: changed function name
 		quantum_keeper.inc(access_delay);
 		return dmi.load<uint32_t>(pc);
 	}
@@ -156,9 +156,11 @@ struct CombinedMemoryInterface : public sc_core::sc_module,
 		}
 
 		assert( 0 && "TLM transactions not implemented yet" ); //spandan
+		/*
 		T ans;
 		_do_transaction(tlm::TLM_READ_COMMAND, addr, (uint8_t *)&ans, sizeof(T));
 		return ans;
+		*/
 	}
 
 	template <typename T>
@@ -222,9 +224,14 @@ struct CombinedMemoryInterface : public sc_core::sc_module,
         mmu->flush_tlb();
     }
 
+/*spandan-------------------------------------------*/
     uint32_t load_instr(uint64_t addr) override {
-        return _raw_load_data<uint32_t>(v2p(addr, FETCH));
+		uint32_t ans;
+		uint64_t vaddr = v2p(addr, FETCH);
+		_do_transaction(tlm::TLM_READ_COMMAND, vaddr, (uint8_t *)&ans, sizeof(uint32_t));
+		return ans;
     }
+/*spandan-------------------------------------------*/
 
     int64_t load_double(uint64_t addr) override {
         return _load_data<int64_t>(addr);
