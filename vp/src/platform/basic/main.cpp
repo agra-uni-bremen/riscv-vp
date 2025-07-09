@@ -235,7 +235,7 @@ int sc_main(int argc, char **argv) {
 	std::vector<debug_target_if *> threads;
 	threads.push_back(&core);
 
-	core.instr_dmi = opt.use_instr_dmi; //spandan: Let core know where to fetch instruction from
+	//core.instr_dmi = opt.use_instr_dmi; //spandan: Let core know where to fetch instruction from
 	core.trace = opt.trace_mode;  // switch for printing instructions
 	if (opt.use_debug_runner) {
 		auto server = new GDBServer("GDBServer", threads, &dbg_if, opt.debug_port);

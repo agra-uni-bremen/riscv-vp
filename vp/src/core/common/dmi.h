@@ -65,7 +65,7 @@ class MemoryDMI {
 		uint8_t tag_byte_offset = tag_bit_addr%8;
 
 		uint8_t temp;
-		memcpy(&temp,(mem + (root_byte_addr + start)),sizeof(uint8_t));
+		memcpy(&temp,(mem + root_byte_addr),sizeof(uint8_t));
 		if (temp & root_bit_mask) //if root bit 1
 		{
 			if (tag) { //if tag also 1 just set tag
@@ -155,7 +155,7 @@ class MemoryDMI {
 		//static_assert(std::is_integral<T>::value, "integer type required"); 
 		T ans;
 		uint8_t field_offset = 0;
-		T *src = get_mem_ptr_to_global_addr<T>(addr); //The actual addr is offset by tag space
+		uint8_t *src = reinterpret_cast<uint8_t *>(get_mem_ptr_to_global_addr<T>(addr)); //The actual addr is offset by tag space
 		// use memcpy to avoid problems with unaligned loads into standard C++ data types
 		// see: https://blog.quarkslab.com/unaligned-accesses-in-cc-what-why-and-solutions-to-do-it-properly.html
 		memcpy(&(ans.addr), (src + field_offset), sizeof(ans.addr));

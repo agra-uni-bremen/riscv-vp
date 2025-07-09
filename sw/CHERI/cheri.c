@@ -131,7 +131,7 @@ unsigned buildCap(Capability newcap, unsigned authority) {
 		      [l] "r" (newcap.len),
 		      [z] "r" (newcap.addr),
 		      [addr] "r" (mem_addr) /* Inputs */
-		    : "t0", "t1", "a2", "a3"  /* Clobbers */
+		    : "t0", "t1", "a2", "a3", "a4"  /* Clobbers */
 		);
 		return (1);
 		

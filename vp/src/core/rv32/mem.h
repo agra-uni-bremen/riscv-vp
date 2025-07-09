@@ -16,7 +16,7 @@ struct InstrMemoryProxy : public instr_memory_if {
 
 	InstrMemoryProxy(const MemoryDMI &dmi, ISS &owner) : dmi(dmi), quantum_keeper(owner.quantum_keeper) {}
 
-	virtual uint32_t load_instr_dmi(uint64_t pc) override { //spandan: changed function name
+	uint32_t load_instr(uint64_t pc) override { //spandan: removed virtual to stop replacement
 		quantum_keeper.inc(access_delay);
 		return dmi.load<uint32_t>(pc);
 	}
@@ -133,12 +133,11 @@ struct CombinedMemoryInterface : public sc_core::sc_module,
 			}
 		}
 
-		if (!done)
+		if (!done) {
 			assert( 0 && "TLM transactions not implemented yet" ); //spandan
-		/*
-			_do_transaction(tlm::TLM_WRITE_COMMAND, addr, (uint8_t *)&value, sizeof(T));
+			//_do_transaction(tlm::TLM_WRITE_COMMAND, addr, (uint8_t *)&value, sizeof(T));
+		}
 		atomic_unlock();
-		*/
 	}
 /*spandan----------------------------------------------------------*/
 
@@ -155,12 +154,10 @@ struct CombinedMemoryInterface : public sc_core::sc_module,
 			}
 		}
 
-		assert( 0 && "TLM transactions not implemented yet" ); //spandan
-		/*
+		//assert( 0 && "TLM transactions not implemented yet" ); //spandan
 		T ans;
 		_do_transaction(tlm::TLM_READ_COMMAND, addr, (uint8_t *)&ans, sizeof(T));
 		return ans;
-		*/
 	}
 
 	template <typename T>
@@ -177,7 +174,7 @@ struct CombinedMemoryInterface : public sc_core::sc_module,
 		}
 
 		if (!done) {
-			assert( 0 && "TLM transactions not implemented yet" ); //spandan
+			//assert( 0 && "TLM transactions not implemented yet" ); //spandan
 			_do_transaction(tlm::TLM_WRITE_COMMAND, addr, (uint8_t *)&value, sizeof(T));
 		}
 		atomic_unlock();
