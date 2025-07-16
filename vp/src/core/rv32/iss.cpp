@@ -862,9 +862,8 @@ void ISS::exec_step() {
 		case Opcode::AUIPC:
 			regs[instr.rd()] = last_pc + instr.U_imm();
 			break;
-#endif
 
-#ifdef PURE
+#else
 /*spandan-----------------------------------------------------*/
 		//identical to AUIPCC
 		case Opcode::AUIPC: { 
@@ -892,9 +891,8 @@ void ISS::exec_step() {
 			trap_check_pc_alignment();
 			regs[instr.rd()] = link;
 		} break;
-#endif
 
-#ifdef PURE
+#else
 /*spandan-----------------------------------------------------*/
 		case Opcode::JAL: {
 			Capability cd;
@@ -928,9 +926,8 @@ void ISS::exec_step() {
 			trap_check_pc_alignment();
 			regs[instr.rd()] = link;
 		} break;
-#endif
 
-#ifdef PURE
+#else
 /*spandan-----------------------------------------------------*/
 		case Opcode::JALR: {
 			Capability cs1, cd;
