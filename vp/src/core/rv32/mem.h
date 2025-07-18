@@ -4,6 +4,8 @@
 #include "iss.h"
 #include "mmu.h"
 
+#include <tlm_utils/payload_extension.h>
+
 namespace rv32 {
 
 /* For optimization, use DMI to fetch instructions */

@@ -9,6 +9,7 @@
 #include "load_if.h"
 
 #include <tlm_utils/simple_target_socket.h>
+#include <tlm_utils/payload_extension.h>
 #include <systemc>
 
 struct SimpleMemory : public sc_core::sc_module, public load_if {

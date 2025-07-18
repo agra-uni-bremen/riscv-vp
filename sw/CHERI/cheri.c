@@ -125,13 +125,14 @@ unsigned buildCap(Capability newcap, unsigned authority) {
 		    "cgettop t1, a3\n\t"
 		    "scddc %[addr], a3\n\t"
 		    "lcddc a4, %[addr]\n\t"
+		    "cloadtags t2, a4\n\t"
 		    : /* Outputs */
 		    : [x] "r" (newcap.base), 
 		      [y] "r" (C.caps),
 		      [l] "r" (newcap.len),
 		      [z] "r" (newcap.addr),
 		      [addr] "r" (mem_addr) /* Inputs */
-		    : "t0", "t1", "a2", "a3", "a4"  /* Clobbers */
+		    : "t0", "t1", "t2", "a2", "a3", "a4"  /* Clobbers */
 		);
 		return (1);
 		

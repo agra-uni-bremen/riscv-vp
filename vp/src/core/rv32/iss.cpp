@@ -164,9 +164,15 @@ void ISS::exec_step() {
 		// else mem_word = instr_mem->load_instr(pc);
 		instr = Instruction(mem_word);
 	} catch (SimulationTrap &e) {
+		if (trace)
+			std::cout << "take trap " << e.reason << ", mtval=" << e.mtval << std::endl;
+		auto target_mode = prepare_trap(e);
+		switch_to_trap_handler(target_mode);
+		/*
 		op = Opcode::UNDEF;
 		instr = Instruction(0);
 		throw;
+		*/
 	}
 
 	if (instr.is_compressed()) {
@@ -3799,6 +3805,12 @@ void ISS::switch_to_trap_handler(PrivilegeLevel target_mode) {
 
 	switch (target_mode) {
 		case MachineMode:
+
+		/*spandan------------------------------------------------------*/
+			//Check CHERI exceptions
+			cheri_exceptions(csrs.mcause.fields.exception_code, csrs.mtval.reg);		
+		/*spandan------------------------------------------------------*/
+
 			csrs.mepc.reg = pc;
 
 			csrs.mstatus.fields.mpie = csrs.mstatus.fields.mie;
@@ -3818,17 +3830,17 @@ void ISS::switch_to_trap_handler(PrivilegeLevel target_mode) {
 				}
 			}
 
-		/*spandan------------------------------------------------------*/
-			//Check CHERI exceptions
-			cheri_exceptions(csrs.mcause.fields.exception_code, csrs.mtval.reg);		
-		/*spandan------------------------------------------------------*/
-
 			if (csrs.mcause.fields.interrupt && csrs.mtvec.fields.mode == csr_mtvec::Mode::Vectored)
 				pc += 4 * csrs.mcause.fields.exception_code;
 
 			break;
 
 		case SupervisorMode:
+
+		/*spandan------------------------------------------------------*/
+			//Check CHERI exceptions
+			cheri_exceptions(csrs.scause.fields.exception_code, csrs.stval.reg);		
+		/*spandan------------------------------------------------------*/
 			assert(prv == SupervisorMode || prv == UserMode);
 
 			csrs.sepc.reg = pc;
@@ -3839,16 +3851,17 @@ void ISS::switch_to_trap_handler(PrivilegeLevel target_mode) {
 
 			pc = csrs.stvec.get_base_address();
 
-		/*spandan------------------------------------------------------*/
-			//Check CHERI exceptions
-			cheri_exceptions(csrs.scause.fields.exception_code, csrs.stval.reg);		
-		/*spandan------------------------------------------------------*/
-
 			if (csrs.scause.fields.interrupt && csrs.stvec.fields.mode == csr_mtvec::Mode::Vectored)
 				pc += 4 * csrs.scause.fields.exception_code;
 			break;
 
 		case UserMode:
+
+		/*spandan------------------------------------------------------*/
+			//Check CHERI exceptions
+			cheri_exceptions(csrs.ucause.fields.exception_code, csrs.utval.reg);		
+		/*spandan------------------------------------------------------*/
+		
 			assert(prv == UserMode);
 
 			csrs.uepc.reg = pc;
@@ -3857,11 +3870,6 @@ void ISS::switch_to_trap_handler(PrivilegeLevel target_mode) {
 			csrs.mstatus.fields.uie = 0;
 
 			pc = csrs.utvec.get_base_address();
-
-		/*spandan------------------------------------------------------*/
-			//Check CHERI exceptions
-			cheri_exceptions(csrs.ucause.fields.exception_code, csrs.utval.reg);		
-		/*spandan------------------------------------------------------*/
 
 			if (csrs.ucause.fields.interrupt && csrs.utvec.fields.mode == csr_mtvec::Mode::Vectored)
 				pc += 4 * csrs.ucause.fields.exception_code;
