@@ -71,6 +71,15 @@ struct SimpleMemory : public sc_core::sc_module, public load_if {
 
 		assert(addr < size);
 
+		/*to-be-worked-on-----------------------------------
+		auto* ext = trans.get_extension<PayloadExtension>();
+		if (ext && ext->payload_type == PayloadExtension::Type::TAG) {
+    		std::cout << "This is a TAG payload\n";
+		} else {
+    		std::cout << "This is a DATA payload\n";
+		}
+		----------------------------------------------------*/
+
 		if (cmd == tlm::TLM_WRITE_COMMAND) {
 			write_data(addr, ptr, len);
 		} else if (cmd == tlm::TLM_READ_COMMAND) {

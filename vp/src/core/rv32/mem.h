@@ -60,6 +60,12 @@ struct CombinedMemoryInterface : public sc_core::sc_module,
 		trans.set_data_length(num_bytes);
 		trans.set_response_status(tlm::TLM_OK_RESPONSE);
 
+		/*to-be-worked-on-------------------------------
+		auto* ext = new PayloadExtension();
+		ext->payload_type = PayloadExtension::Type::TAG;
+		trans.set_extension(ext);
+		------------------------------------------------*/
+
 		sc_core::sc_time local_delay = quantum_keeper.get_local_time();
 
 		isock->b_transport(trans, local_delay);
