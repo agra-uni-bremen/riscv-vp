@@ -194,7 +194,6 @@ struct ISS : public external_interrupt_target, public clint_interrupt_target, pu
 	bool pre_ddc_tag = true;
 //spandan---------------------------------------------
 	bool trace = false;
-	bool instr_dmi = false; //spandan
 	bool shall_exit = false;
     bool ignore_wfi = false;
     bool error_on_zero_traphandler = false;
