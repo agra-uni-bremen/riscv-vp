@@ -164,10 +164,12 @@ void ISS::exec_step() {
 		// else mem_word = instr_mem->load_instr(pc);
 		instr = Instruction(mem_word);
 	} catch (SimulationTrap &e) {
+	/*spandan--------------------------*/
 		if (trace)
 			std::cout << "take trap " << e.reason << ", mtval=" << e.mtval << std::endl;
 		auto target_mode = prepare_trap(e);
 		switch_to_trap_handler(target_mode);
+	/*spandan--------------------------*/
 		/*
 		op = Opcode::UNDEF;
 		instr = Instruction(0);
