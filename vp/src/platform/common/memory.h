@@ -12,15 +12,22 @@
 #include <tlm_utils/payload_extension.h>
 #include <systemc>
 
+/*spandan--------------------*/
+#define BYTES_PER_TAG 8
+#define TAG_BITS_PER_ROOT 128
+/*spandan--------------------*/
+
 struct SimpleMemory : public sc_core::sc_module, public load_if {
 	tlm_utils::simple_target_socket<SimpleMemory> tsock;
 
 	uint8_t *data;
 	uint32_t size;
+	uint32_t offset; //spandan : tag offset
 	bool read_only;
 
 	SimpleMemory(sc_core::sc_module_name, uint32_t size, bool read_only = false)
 	    : data(new uint8_t[size]()), size(size), read_only(read_only) {
+		offset = size/(8*BYTES_PER_TAG) + size/(8*BYTES_PER_TAG*TAG_BITS_PER_ROOT); //spandan
 		tsock.register_b_transport(this, &SimpleMemory::transport);
 		tsock.register_get_direct_mem_ptr(this, &SimpleMemory::get_direct_mem_ptr);
 		tsock.register_transport_dbg(this, &SimpleMemory::transport_dbg);
@@ -68,22 +75,78 @@ struct SimpleMemory : public sc_core::sc_module, public load_if {
 		unsigned addr = trans.get_address();
 		auto *ptr = trans.get_data_ptr();
 		auto len = trans.get_data_length();
+		tlm_utils::Type datatype = tlm_utils::Type::DATA; //spandan : define a variable for datatype
+		uint32_t root_offset; //spandan : calculate offset for TAGROOT if necessary
 
-		assert(addr < size);
+		assert(addr < (size-offset)); //spandan : account for tag offset
 
-		/*to-be-worked-on-----------------------------------
-		auto* ext = trans.get_extension<PayloadExtension>();
-		if (ext && ext->payload_type == PayloadExtension::Type::TAG) {
-    		std::cout << "This is a TAG payload\n";
-		} else {
-    		std::cout << "This is a DATA payload\n";
+		/*spandan-----------------------------------*/
+		auto* ext = trans.get_extension<tlm_utils::PayloadExtension>();
+		if (ext) {
+			datatype = ext->payload_type;
 		}
-		----------------------------------------------------*/
+		/*spandan-----------------------------------*/
 
 		if (cmd == tlm::TLM_WRITE_COMMAND) {
-			write_data(addr, ptr, len);
+		/*spandan-----------------------------------*/
+			switch (datatype) {
+				case tlm_utils::Type::TAGROOT:
+					addr = addr / ( 8 * (BYTES_PER_TAG) * (TAG_BITS_PER_ROOT) );
+					write_data(addr, ptr, len);
+					break;
+				case tlm_utils::Type::TAG:
+					root_offset = size/( 8 * (BYTES_PER_TAG) * (TAG_BITS_PER_ROOT) );
+					addr = root_offset + addr / ( 8 * (BYTES_PER_TAG) );
+					write_data(addr, ptr, len);
+					break;
+				case tlm_utils::Type::CAPABILITY:
+					//Not sure if this is needed---------------------------
+					if ( is_cap_not_aligned(addr) )
+						throw std::runtime_error("Alignment error at address " + std::to_string(addr));
+					//Not sure if this is needed---------------------------
+					addr = addr + offset;
+					write_data(addr, ptr, len);
+					break;
+				case tlm_utils::Type::DATA:
+					addr = addr + offset;
+					write_data(addr, ptr, len);
+					break;
+				default:
+					addr = addr + offset;
+					write_data(addr, ptr, len);
+					break;
+			}
+		/*spandan-----------------------------------*/
 		} else if (cmd == tlm::TLM_READ_COMMAND) {
-			read_data(addr, ptr, len);
+		/*spandan-----------------------------------*/
+			switch (datatype) {
+				case tlm_utils::Type::TAGROOT:
+					addr = addr / ( 8 * (BYTES_PER_TAG) * (TAG_BITS_PER_ROOT) );
+					read_data(addr, ptr, len);
+					break;
+				case tlm_utils::Type::TAG:
+					root_offset = size/( 8 * (BYTES_PER_TAG) * (TAG_BITS_PER_ROOT) );
+					addr = root_offset + addr / ( 8 * (BYTES_PER_TAG) );
+					read_data(addr, ptr, len);
+					break;
+				case tlm_utils::Type::CAPABILITY:
+					//Not sure if this is needed---------------------------
+					if ( is_cap_not_aligned(addr) )
+						throw std::runtime_error("Alignment error at address " + std::to_string(addr));
+					//Not sure if this is needed---------------------------
+					addr = addr + offset;
+					read_data(addr, ptr, len);
+					break;
+				case tlm_utils::Type::DATA:
+					addr = addr + offset;
+					read_data(addr, ptr, len);
+					break;
+				default:
+					addr = addr + offset;
+					read_data(addr, ptr, len);
+					break;
+			}
+		/*spandan-----------------------------------*/
 		} else {
 			sc_assert(false && "unsupported tlm command");
 		}
@@ -102,6 +165,12 @@ struct SimpleMemory : public sc_core::sc_module, public load_if {
 			dmi.allow_read_write();
 		return true;
 	}
+
+/*spandan-----------------------------*/
+	bool is_cap_not_aligned(uint64_t addr) {
+		return (addr % BYTES_PER_TAG);
+	}
+/*spandan-----------------------------*/
 };
 
 #endif  // RISCV_ISA_MEMORY_H

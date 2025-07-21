@@ -52,7 +52,9 @@ struct CombinedMemoryInterface : public sc_core::sc_module,
         return mmu->translate_virtual_to_physical_addr(vaddr, type);
     }
 
-	inline void _do_transaction(tlm::tlm_command cmd, uint64_t addr, uint8_t *data, unsigned num_bytes) {
+	inline void _do_transaction(tlm::tlm_command cmd, uint64_t addr, uint8_t *data, unsigned num_bytes, \
+								tlm_utils::Type datatype = tlm_utils::Type::DATA) //spandan
+	{
 		tlm::tlm_generic_payload trans;
 		trans.set_command(cmd);
 		trans.set_address(addr);
@@ -60,11 +62,11 @@ struct CombinedMemoryInterface : public sc_core::sc_module,
 		trans.set_data_length(num_bytes);
 		trans.set_response_status(tlm::TLM_OK_RESPONSE);
 
-		/*to-be-worked-on-------------------------------
-		auto* ext = new PayloadExtension();
-		ext->payload_type = PayloadExtension::Type::TAG;
+		/*spandan-------------------------------*/
+		auto* ext = new tlm_utils::PayloadExtension();
+		if (datatype != tlm_utils::Type::DATA) ext->payload_type = datatype;
 		trans.set_extension(ext);
-		------------------------------------------------*/
+		/*spandan-------------------------------*/
 
 		sc_core::sc_time local_delay = quantum_keeper.get_local_time();
 

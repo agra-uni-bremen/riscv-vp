@@ -2,8 +2,10 @@
 
 #include <stdint.h>
 
+/*spandan--------------------*/
 #define BYTES_PER_TAG 8
 #define TAG_BITS_PER_ROOT 128
+/*spandan--------------------*/
 
 class MemoryDMI {
 	uint8_t *mem;
@@ -217,7 +219,7 @@ class MemoryDMI {
 	}
 
 	bool contains(uint64_t addr) {
-		return addr >= start && addr < (end-offset); //spandan
+		return (addr >= start) && (addr < (end-offset)); //spandan
 	}
 
 /*spandan-----------------------------*/
