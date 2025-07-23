@@ -105,7 +105,7 @@ struct GenericElfLoader {
 			const char *src = elf.data() + p->p_offset;
 			auto to_copy = p->p_filesz;
 
-			load_if.load_data(src, idx, to_copy);
+			load_if.load_data(src, idx, to_copy); //spandan : copy data from binary to the memory
 
 			assert (p->p_memsz >= p->p_filesz);
 			idx = idx + p->p_filesz;

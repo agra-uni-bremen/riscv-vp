@@ -91,12 +91,12 @@ struct SimpleMemory : public sc_core::sc_module, public load_if {
 		/*spandan-----------------------------------*/
 			switch (datatype) {
 				case tlm_utils::Type::TAGROOT:
-					addr = addr / ( 8 * (BYTES_PER_TAG) * (TAG_BITS_PER_ROOT) );
+					addr = (size - offset) + addr / ( 8 * (BYTES_PER_TAG) * (TAG_BITS_PER_ROOT) );
 					write_data(addr, ptr, len);
 					break;
 				case tlm_utils::Type::TAG:
 					root_offset = size/( 8 * (BYTES_PER_TAG) * (TAG_BITS_PER_ROOT) );
-					addr = root_offset + addr / ( 8 * (BYTES_PER_TAG) );
+					addr = (size - offset) + root_offset + addr / ( 8 * (BYTES_PER_TAG) );
 					write_data(addr, ptr, len);
 					break;
 				case tlm_utils::Type::CAPABILITY:
@@ -104,15 +104,12 @@ struct SimpleMemory : public sc_core::sc_module, public load_if {
 					if ( is_cap_not_aligned(addr) )
 						throw std::runtime_error("Alignment error at address " + std::to_string(addr));
 					//Not sure if this is needed---------------------------
-					addr = addr + offset;
 					write_data(addr, ptr, len);
 					break;
 				case tlm_utils::Type::DATA:
-					addr = addr + offset;
 					write_data(addr, ptr, len);
 					break;
 				default:
-					addr = addr + offset;
 					write_data(addr, ptr, len);
 					break;
 			}
@@ -121,12 +118,12 @@ struct SimpleMemory : public sc_core::sc_module, public load_if {
 		/*spandan-----------------------------------*/
 			switch (datatype) {
 				case tlm_utils::Type::TAGROOT:
-					addr = addr / ( 8 * (BYTES_PER_TAG) * (TAG_BITS_PER_ROOT) );
+					addr = (size - offset) + addr / ( 8 * (BYTES_PER_TAG) * (TAG_BITS_PER_ROOT) );
 					read_data(addr, ptr, len);
 					break;
 				case tlm_utils::Type::TAG:
 					root_offset = size/( 8 * (BYTES_PER_TAG) * (TAG_BITS_PER_ROOT) );
-					addr = root_offset + addr / ( 8 * (BYTES_PER_TAG) );
+					addr = (size - offset) + root_offset + addr / ( 8 * (BYTES_PER_TAG) );
 					read_data(addr, ptr, len);
 					break;
 				case tlm_utils::Type::CAPABILITY:
@@ -134,15 +131,12 @@ struct SimpleMemory : public sc_core::sc_module, public load_if {
 					if ( is_cap_not_aligned(addr) )
 						throw std::runtime_error("Alignment error at address " + std::to_string(addr));
 					//Not sure if this is needed---------------------------
-					addr = addr + offset;
 					read_data(addr, ptr, len);
 					break;
 				case tlm_utils::Type::DATA:
-					addr = addr + offset;
 					read_data(addr, ptr, len);
 					break;
 				default:
-					addr = addr + offset;
 					read_data(addr, ptr, len);
 					break;
 			}
