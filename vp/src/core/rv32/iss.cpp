@@ -3806,11 +3806,13 @@ void ISS::switch_to_trap_handler(PrivilegeLevel target_mode) {
 	prv = target_mode;
 
 	switch (target_mode) {
-		case MachineMode:
+		case MachineMode: {
 
 		/*spandan------------------------------------------------------*/
 			//Check CHERI exceptions
-			cheri_exceptions(csrs.mcause.fields.exception_code, csrs.mtval.reg);		
+			uint8_t mtval_cause = BIT_SLICE( (csrs.mtval.reg), CAP_CAUSE_TOP, CAP_CAUSE_BOT );
+			if (mtval_cause == csrs.mcause.fields.exception_code)
+				cheri_exceptions(csrs.mcause.fields.exception_code, csrs.mtval.reg);		
 		/*spandan------------------------------------------------------*/
 
 			csrs.mepc.reg = pc;
@@ -3834,14 +3836,16 @@ void ISS::switch_to_trap_handler(PrivilegeLevel target_mode) {
 
 			if (csrs.mcause.fields.interrupt && csrs.mtvec.fields.mode == csr_mtvec::Mode::Vectored)
 				pc += 4 * csrs.mcause.fields.exception_code;
+		}
+		break;
 
-			break;
-
-		case SupervisorMode:
+		case SupervisorMode: {
 
 		/*spandan------------------------------------------------------*/
 			//Check CHERI exceptions
-			cheri_exceptions(csrs.scause.fields.exception_code, csrs.stval.reg);		
+			uint8_t stval_cause = BIT_SLICE( (csrs.stval.reg), CAP_CAUSE_TOP, CAP_CAUSE_BOT );
+			if (stval_cause == csrs.scause.fields.exception_code)
+				cheri_exceptions(csrs.scause.fields.exception_code, csrs.stval.reg);		
 		/*spandan------------------------------------------------------*/
 			assert(prv == SupervisorMode || prv == UserMode);
 
@@ -3855,13 +3859,16 @@ void ISS::switch_to_trap_handler(PrivilegeLevel target_mode) {
 
 			if (csrs.scause.fields.interrupt && csrs.stvec.fields.mode == csr_mtvec::Mode::Vectored)
 				pc += 4 * csrs.scause.fields.exception_code;
-			break;
+		}
+		break;
 
-		case UserMode:
+		case UserMode: {
 
 		/*spandan------------------------------------------------------*/
 			//Check CHERI exceptions
-			cheri_exceptions(csrs.ucause.fields.exception_code, csrs.utval.reg);		
+			uint8_t utval_cause = BIT_SLICE( (csrs.utval.reg), CAP_CAUSE_TOP, CAP_CAUSE_BOT );
+			if (utval_cause == csrs.ucause.fields.exception_code)
+				cheri_exceptions(csrs.ucause.fields.exception_code, csrs.utval.reg);		
 		/*spandan------------------------------------------------------*/
 		
 			assert(prv == UserMode);
@@ -3875,7 +3882,8 @@ void ISS::switch_to_trap_handler(PrivilegeLevel target_mode) {
 
 			if (csrs.ucause.fields.interrupt && csrs.utvec.fields.mode == csr_mtvec::Mode::Vectored)
 				pc += 4 * csrs.ucause.fields.exception_code;
-			break;
+		}
+		break;
 
 		default:
 			throw std::runtime_error("unknown privilege level " + std::to_string(target_mode));

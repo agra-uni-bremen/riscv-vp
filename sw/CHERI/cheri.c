@@ -125,7 +125,7 @@ unsigned buildCap(Capability newcap, unsigned authority) {
 		    "cgettop t1, a3\n\t"
 		    "scddc %[addr], a3\n\t"
 		    "lcddc a4, %[addr]\n\t"
-		    "cloadtags t2, a4\n\t"
+		    //"cloadtags t2, a4\n\t"
 		    : /* Outputs */
 		    : [x] "r" (newcap.base), 
 		      [y] "r" (C.caps),

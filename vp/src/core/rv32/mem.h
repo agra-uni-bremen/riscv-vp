@@ -88,6 +88,28 @@ struct CombinedMemoryInterface : public sc_core::sc_module,
 	}
 
 /*spandan----------------------------------------------------------*/
+	bool get_tag(uint64_t addr) {
+		uint8_t root_byte;
+		_do_transaction(tlm::TLM_READ_COMMAND, addr, (uint8_t *)&root_byte, sizeof(uint8_t), tlm_utils::Type::TAGROOT);
+		uint64_t root_bit_addr = addr /( (BYTES_PER_TAG) * (TAG_BITS_PER_ROOT) );
+		uint8_t root_byte_offset = root_bit_addr%8;
+		uint8_t root_bit_mask = (0b1 << root_byte_offset);
+		if (root_byte & root_bit_mask) 
+		//if root bit is 1 check individual tag bits
+		{
+			uint8_t tag_byte;
+			_do_transaction(tlm::TLM_READ_COMMAND, addr, (uint8_t *)&tag_byte, sizeof(uint8_t), tlm_utils::Type::TAG);
+			uint64_t tag_bit_addr = addr/(BYTES_PER_TAG);
+			uint8_t tag_byte_offset = tag_bit_addr%8;
+			uint8_t tag_bit_mask = (0b1 << tag_byte_offset);
+			if (tag_byte & tag_bit_mask)
+				return true;
+			else return false;
+		}
+		else return false;
+	}
+
+
 	template <typename T>
 	inline T _raw_load_tags(uint64_t addr) {
 		// NOTE: a DMI load will not context switch (SystemC) and not modify the memory, hence should be able to

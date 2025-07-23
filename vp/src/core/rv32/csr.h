@@ -164,7 +164,7 @@ inline bool is_valid_privilege_level(PrivilegeLevel mode) {
 
 /*spandan--------------------------------------------------------------------*/
 inline void cheri_exceptions(unsigned exceptioncode, uint32_t xtval) {
-	uint8_t reg_ident = BIT_SLICE( (xtval), CAP_ID_TOP, CAP_ID_BOT);
+	uint8_t reg_ident = BIT_SLICE( (xtval), CAP_ID_TOP, CAP_ID_BOT );
 	auto iter = regIdent.find(reg_ident);
 	std::string err_msg;
 

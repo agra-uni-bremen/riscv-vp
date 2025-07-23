@@ -13,8 +13,8 @@
 #include <systemc>
 
 /*spandan--------------------*/
-#define BYTES_PER_TAG 8
-#define TAG_BITS_PER_ROOT 128
+//#define BYTES_PER_TAG 8
+//#define TAG_BITS_PER_ROOT 128
 /*spandan--------------------*/
 
 struct SimpleMemory : public sc_core::sc_module, public load_if {
