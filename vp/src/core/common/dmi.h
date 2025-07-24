@@ -11,12 +11,12 @@ class MemoryDMI {
 	uint8_t *mem;
 	uint64_t start;
 	uint64_t size;
-	uint64_t end;
 	uint64_t offset;	//spandan
+	uint64_t end;
 
 /*spandan-------------------------------------------------------------------------------------------*/
-	MemoryDMI(uint8_t *mem, uint64_t start, uint64_t size) : mem(mem), start(start), size(size), end(start + size), \
-	offset( (size/(8*BYTES_PER_TAG) + size/(8*BYTES_PER_TAG*TAG_BITS_PER_ROOT)) ) {}
+	MemoryDMI(uint8_t *mem, uint64_t start, uint64_t size) : mem(mem), start(start), size(size), \
+	offset( (size/(8*BYTES_PER_TAG) + size/(8*BYTES_PER_TAG*TAG_BITS_PER_ROOT)) ), end(start+(size-offset)) {}
 /*spandan-------------------------------------------------------------------------------------------*/
 
    public:
@@ -40,7 +40,7 @@ class MemoryDMI {
 		uint64_t root_byte_addr = root_bit_addr/8;
 		uint8_t root_byte_offset = root_bit_addr%8;
 		uint8_t root_bit_mask = (0b1 << root_byte_offset);
-		if (*(mem + root_byte_addr) & root_bit_mask) 
+		if (*(mem + (size-offset) + root_byte_addr) & root_bit_mask) 
 		//if root bit is 1 check individual tag bits
 		{
 			uint64_t root_offset = size/( 8 * (BYTES_PER_TAG) * (TAG_BITS_PER_ROOT) );
@@ -48,7 +48,7 @@ class MemoryDMI {
 			uint64_t tag_byte_addr = tag_bit_addr/8;
 			uint8_t tag_byte_offset = tag_bit_addr%8;
 			uint8_t tag_bit_mask = (0b1 << tag_byte_offset);
-			if (*(mem + (tag_byte_addr + root_offset)) & tag_bit_mask)
+			if (*(mem + (size-offset) + (tag_byte_addr + root_offset)) & tag_bit_mask)
 				return true;
 			else return false;
 		}
@@ -67,35 +67,35 @@ class MemoryDMI {
 		uint8_t tag_byte_offset = tag_bit_addr%8;
 
 		uint8_t temp;
-		memcpy(&temp,(mem + root_byte_addr),sizeof(uint8_t));
+		memcpy(&temp,(mem + (size-offset) + root_byte_addr),sizeof(uint8_t));
 		if (temp & root_bit_mask) //if root bit 1
 		{
 			if (tag) { //if tag also 1 just set tag
 				uint8_t tag_bit_mask = (0b1 << tag_byte_offset);
-				(*(mem + (tag_byte_addr + root_offset))) |= tag_bit_mask;
+				(*(mem + (size-offset) + (tag_byte_addr + root_offset))) |= tag_bit_mask;
 			}
 			else { //if tag is 0 check if all tags in the range are 0 and set root
 				uint8_t tag_bit_mask = ~(0b1 << tag_byte_offset);
-				(*(mem + (tag_byte_addr + root_offset))) &= tag_bit_mask;
+				(*(mem + (size-offset) + (tag_byte_addr + root_offset))) &= tag_bit_mask;
 
 				bool val = true;
 				uint64_t tag_byte_range_start = root_bit_addr * ((TAG_BITS_PER_ROOT)/8);
 				uint64_t tag_byte_range_end = tag_byte_range_start + ((TAG_BITS_PER_ROOT)/8);
 				for (uint64_t i = tag_byte_range_start; i < tag_byte_range_end; i++) {
-					if (*(mem + (i + root_offset))) {
+					if (*(mem + (size-offset) + (i + root_offset))) {
 						val = false;
 						break;
 					}
 				}
-				if (val) (*(mem + root_byte_addr)) &= (~(root_bit_mask));
+				if (val) (*(mem + (size-offset) + root_byte_addr)) &= (~(root_bit_mask));
 			}
 		}
 		else //if root bit is 0
 		{
 			if (tag) { //if tag is 1, set root 1
 				uint8_t tag_bit_mask = (0b1 << tag_byte_offset);
-				(*(mem + (tag_byte_addr + root_offset))) |= tag_bit_mask;
-				(*(mem + root_byte_addr)) |= root_bit_mask;
+				(*(mem + (size-offset) + (tag_byte_addr + root_offset))) |= tag_bit_mask;
+				(*(mem + (size-offset) + root_byte_addr)) |= root_bit_mask;
 			}
 		}
 	}
@@ -104,10 +104,10 @@ class MemoryDMI {
 	template <typename T>
 	T *get_mem_ptr_to_global_addr(uint64_t addr) {
 		assert(contains(addr));
-		assert((addr + sizeof(T)) <= (end - offset)); //spandan
+		assert((addr + sizeof(T)) <= end); //spandan
 		// assert ((addr % sizeof(T)) == 0 && "unaligned access");   //NOTE: due to compressed instructions, fetching
 		// can be unaligned
-		return reinterpret_cast<T *>(mem + offset + (addr - start)); //spandan: actual addr is offset by tag space
+		return reinterpret_cast<T *>(mem + (addr - start)); //spandan: actual addr is offset by tag space
 	}
 
 /*spandan------------------------------------------------*/
@@ -124,8 +124,8 @@ class MemoryDMI {
 		uint64_t tag_start_addr;
 		uint8_t copy_size;
 		T mask = ~0;
-		if (tag_byte_addr > sizeof(T)) {
-			tag_start_addr = tag_byte_addr - (sizeof(T) + 1);
+		if (tag_byte_addr >= sizeof(T)) {
+			tag_start_addr = tag_byte_addr - sizeof(T);
 			copy_size = sizeof(T) + 1;
 		}
 		else {
@@ -135,14 +135,14 @@ class MemoryDMI {
 		}
 
 		static_assert(std::is_integral<T>::value, "integer type required");
-		uint64_t ans;
-		T *src = reinterpret_cast<T *>(mem + (tag_start_addr + root_offset));
+		uint64_t ans = 0;
+		T *src = reinterpret_cast<T *>(mem + (size-offset) + (tag_start_addr + root_offset));
 		// use memcpy to avoid problems with unaligned loads into standard C++ data types
 		// see: https://blog.quarkslab.com/unaligned-accesses-in-cc-what-why-and-solutions-to-do-it-properly.html
 		memcpy(&ans, src, copy_size);
 
 		T final_ans;
-		if (tag_byte_addr > sizeof(T)) final_ans = static_cast<T>((ans >> (tag_byte_offset + 1)) & mask);
+		if (tag_byte_addr >= sizeof(T)) final_ans = static_cast<T>((ans >> (tag_byte_offset + 1)) & mask);
 		else final_ans = static_cast<T>(ans & mask);
 
 		return final_ans;
@@ -211,7 +211,7 @@ class MemoryDMI {
 	}
 
 	uint64_t get_end() {
-		return start + size;
+		return end; //spandan
 	}
 
 	uint64_t get_size() {
@@ -219,7 +219,7 @@ class MemoryDMI {
 	}
 
 	bool contains(uint64_t addr) {
-		return (addr >= start) && (addr < (end-offset)); //spandan
+		return (addr >= start) && (addr < end); //spandan
 	}
 
 /*spandan-----------------------------*/

@@ -18,6 +18,7 @@ CapEncoding create_ddc_aux();
 unsigned getBase(Capability C);
 unsigned getTop(Capability C);
 unsigned buildCap(Capability newcap, unsigned authority);
+void checktags(unsigned addr);
 
 /*
 int main() {
@@ -38,7 +39,12 @@ int main() {
 	newcap.addr = 0b100001111;
 	newcap.base = 0b1000000111;
 	newcap.len = 0b111111000;
-	unsigned truth = buildCap(newcap, 0);
+	unsigned long addr = buildCap(newcap, 0);
+
+	if (addr != -1) {
+		addr = (unsigned)addr;
+		checktags(addr);
+	}
 	
-	return (truth);
+	return (0);
 }
