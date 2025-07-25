@@ -185,9 +185,7 @@ struct ISS : public external_interrupt_target, public clint_interrupt_target, pu
 	uint32_t cpc = (0b111110010111 << CAP_PERM_BOT) | (Unsealed << CAP_OTYPE_BOT) | (0b1 << CAP_IE) | \
 				   (0b1 << CAP_L7) | (0b1111 << CAP_T_BOT) | (0b10 << CAP_TE_BOT) | 0b1;
 	bool pc_tag = true;
-	uint32_t clast_pc = (0b111110010111 << CAP_PERM_BOT) | (Unsealed << CAP_OTYPE_BOT) | (0b1 << CAP_IE) | \
-						(0b1 << CAP_L7) | (0b1111 << CAP_T_BOT) | (0b10 << CAP_TE_BOT) | 0b1;
-	bool last_pc_tag = true; 
+	
 	uint32_t pre_ddc = 0;
 	uint32_t cpre_ddc = (0b111111111101 << CAP_PERM_BOT) | (Unsealed << CAP_OTYPE_BOT) | (0b1 << CAP_IE) | \
 						(0b1 << CAP_L7) | (0b1111 << CAP_T_BOT) | (0b10 << CAP_TE_BOT) | 0b1;
@@ -266,6 +264,7 @@ struct ISS : public external_interrupt_target, public clint_interrupt_target, pu
 	void check_jalr_exceptions(uint32_t regnum, Capability cs1, int32_t imm);
 	void check_jal_exceptions(uint32_t regnum, Capability cd, int32_t imm);
 	void check_ltags_exceptions(uint32_t regnum, Capability cs1);
+	void check_fetch_exceptions(uint32_t regnum, Capability cs);
 	void check_clc_exceptions(uint32_t regnum, Capability cs1, int32_t imm);
 	void check_dataload_exceptions(uint32_t regnum, Capability cs1, uint8_t size, int32_t imm);
 	void check_datastore_exceptions(uint32_t regnum, Capability cs1, uint8_t size, int32_t imm);

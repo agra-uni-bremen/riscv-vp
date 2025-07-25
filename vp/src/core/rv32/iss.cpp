@@ -156,12 +156,17 @@ ISS::ISS(uint32_t hart_id, bool use_E_base_isa) : systemc_name("Core-" + std::to
 }
 
 void ISS::exec_step() {
+/*spandan-----------------------*/
+	Capability cs;
+	cs.addr = pc;
+	cs.caps = cpc;
+	cs.tag = pc_tag;
+	check_fetch_exceptions(32, cs);
+/*spandan-----------------------*/
 	assert(((pc & ~pc_alignment_mask()) == 0) && "misaligned instruction");
 
 	try {
 		uint32_t mem_word = instr_mem->load_instr(pc);
-		// if(instr_dmi) mem_word = instr_mem->load_instr_dmi(pc);
-		// else mem_word = instr_mem->load_instr(pc);
 		instr = Instruction(mem_word);
 	} catch (SimulationTrap &e) {
 	/*spandan--------------------------*/
@@ -228,79 +233,187 @@ void ISS::exec_step() {
 
 		case Opcode::ADDI:
 			regs[instr.rd()] = regs[instr.rs1()] + instr.I_imm();
+			/*spandan--------------------*/
+			//For RISC-V instructions, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			break;
 
 		case Opcode::SLTI:
 			regs[instr.rd()] = regs[instr.rs1()] < instr.I_imm();
+			/*spandan--------------------*/
+			//For RISC-V instructions, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			break;
 
 		case Opcode::SLTIU:
 			regs[instr.rd()] = ((uint32_t)regs[instr.rs1()]) < ((uint32_t)instr.I_imm());
+			/*spandan--------------------*/
+			//For RISC-V instructions, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			break;
 
 		case Opcode::XORI:
 			regs[instr.rd()] = regs[instr.rs1()] ^ instr.I_imm();
+			/*spandan--------------------*/
+			//For RISC-V instructions, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			break;
 
 		case Opcode::ORI:
 			regs[instr.rd()] = regs[instr.rs1()] | instr.I_imm();
+			/*spandan--------------------*/
+			//For RISC-V instructions, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			break;
 
 		case Opcode::ANDI:
 			regs[instr.rd()] = regs[instr.rs1()] & instr.I_imm();
+			/*spandan--------------------*/
+			//For RISC-V instructions, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			break;
 
 		case Opcode::ADD:
 			regs[instr.rd()] = regs[instr.rs1()] + regs[instr.rs2()];
+			/*spandan--------------------*/
+			//For RISC-V instructions, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			break;
 
 		case Opcode::SUB:
 			regs[instr.rd()] = regs[instr.rs1()] - regs[instr.rs2()];
+			/*spandan--------------------*/
+			//For RISC-V instructions, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			break;
 
 /*spandan--------------------------------------------------------------------*/
 		case Opcode::CGETPERM:
 			regs[instr.rd()] = BIT_SLICE(regs.cheri[instr.rs1()], CAP_PERM_TOP, CAP_PERM_BOT) | 0;
+			/*spandan--------------------*/
+			//When target register is int, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			break;
 
 		case Opcode::CGETTYPE:
 			regs[instr.rd()] = BIT_SLICE(regs.cheri[instr.rs1()], CAP_OTYPE_TOP, CAP_OTYPE_BOT) | 0;
+			/*spandan--------------------*/
+			//When target register is int, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			break;
 
 		case Opcode::CGETBASE:
 			regs[instr.rd()] = get_base(regs[instr.rs1()], regs.cheri[instr.rs1()]);
+			/*spandan--------------------*/
+			//When target register is int, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			break;
 
 		case Opcode::CGETLEN:
 			regs[instr.rd()] = get_len(regs[instr.rs1()], regs.cheri[instr.rs1()]);
+			/*spandan--------------------*/
+			//When target register is int, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			break;
 
 		case Opcode::CGETTAG:
 			regs[instr.rd()] = BIT_SINGLE_P1( (regs.tags), (instr.rs1()) );
+			/*spandan--------------------*/
+			//When target register is int, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			break;
 
 		case Opcode::CGETSEALED: {
 			uint32_t otype = BIT_SLICE(regs.cheri[instr.rs1()], CAP_OTYPE_TOP, CAP_OTYPE_BOT);
 			if (otype == Unsealed) regs[instr.rd()] = 0b0;
 			else regs[instr.rd()] = 0b1;
+			/*spandan--------------------*/
+			//When target register is int, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			}
 			break;
 
 		case Opcode::CGETOFFSET:
 			regs[instr.rd()] = static_cast<int64_t>(static_cast<uint32_t>(regs[instr.rs1()])) - \
 							   static_cast<int64_t>(get_base(regs[instr.rs1()], regs.cheri[instr.rs1()]));
+			/*spandan--------------------*/
+			//When target register is int, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			break;
 
 		case Opcode::CGETFLAGS:
 			regs[instr.rd()] = 0x1;
+			/*spandan--------------------*/
+			//When target register is int, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			break;
 
 		case Opcode::CGETHIGH:
 			regs[instr.rd()] = static_cast<uint32_t>(regs.cheri[instr.rs1()]);
+			/*spandan--------------------*/
+			//When target register is int, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			break;
 
 		case Opcode::CGETTOP:
 			regs[instr.rd()] = get_top(regs[instr.rs1()], regs.cheri[instr.rs1()]);
+			/*spandan--------------------*/
+			//When target register is int, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			break;
 
 
@@ -734,6 +847,12 @@ void ISS::exec_step() {
 			else if (cs2_top > cs1_top) regs[instr.rd()] = 0b0;
 			else if ( (cs2_perms & cs1_perms) != cs2_perms ) regs[instr.rd()] = 0b0;
 			else regs[instr.rd()] = 0b1;
+			/*spandan--------------------*/
+			//When target register is int, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 		}
 		break;
 
@@ -752,6 +871,12 @@ void ISS::exec_step() {
 			else if (cs1_addr != cs2_addr) regs[instr.rd()] =  0b0;
 			else if (cs1_caps != cs2_caps) regs[instr.rd()] = 0b0;
 			else regs[instr.rd()] =  0b1;
+			/*spandan--------------------*/
+			//When target register is int, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 		}
 		break;
 
@@ -798,6 +923,12 @@ void ISS::exec_step() {
 			final = set_bounds(cs, newlen, choice);
 
 			regs[instr.rd()] = final.newlen;
+			/*spandan--------------------*/
+			//When target register is int, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 		} break;
 
 
@@ -815,60 +946,144 @@ void ISS::exec_step() {
 			final = set_bounds(cs, newlen, choice);
 
 			regs[instr.rd()] = final.baseMask;
+			/*spandan--------------------*/
+			//When target register is int, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 		} break;
 /*spandan--------------------------------------------------------------------*/
 
 		case Opcode::SLL:
 			regs[instr.rd()] = regs[instr.rs1()] << regs.shamt(instr.rs2());
+			/*spandan--------------------*/
+			//For RISC-V instruction, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			break;
 
 		case Opcode::SLT:
 			regs[instr.rd()] = regs[instr.rs1()] < regs[instr.rs2()];
+			/*spandan--------------------*/
+			//For RISC-V instruction, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			break;
 
 		case Opcode::SLTU:
 			regs[instr.rd()] = ((uint32_t)regs[instr.rs1()]) < ((uint32_t)regs[instr.rs2()]);
+			/*spandan--------------------*/
+			//For RISC-V instruction, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			break;
 
 		case Opcode::SRL:
 			regs[instr.rd()] = ((uint32_t)regs[instr.rs1()]) >> regs.shamt(instr.rs2());
+			/*spandan--------------------*/
+			//For RISC-V instruction, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			break;
 
 		case Opcode::SRA:
 			regs[instr.rd()] = regs[instr.rs1()] >> regs.shamt(instr.rs2());
+			/*spandan--------------------*/
+			//For RISC-V instruction, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			break;
 
 		case Opcode::XOR:
 			regs[instr.rd()] = regs[instr.rs1()] ^ regs[instr.rs2()];
+			/*spandan--------------------*/
+			//For RISC-V instruction, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			break;
 
 		case Opcode::OR:
 			regs[instr.rd()] = regs[instr.rs1()] | regs[instr.rs2()];
+			/*spandan--------------------*/
+			//For RISC-V instruction, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			break;
 
 		case Opcode::AND:
 			regs[instr.rd()] = regs[instr.rs1()] & regs[instr.rs2()];
+			/*spandan--------------------*/
+			//For RISC-V instruction, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			break;
 
 		case Opcode::SLLI:
 			regs[instr.rd()] = regs[instr.rs1()] << instr.shamt();
+			/*spandan--------------------*/
+			//For RISC-V instruction, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			break;
 
 		case Opcode::SRLI:
 			regs[instr.rd()] = ((uint32_t)regs[instr.rs1()]) >> instr.shamt();
+			/*spandan--------------------*/
+			//For RISC-V instruction, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			break;
 
 		case Opcode::SRAI:
 			regs[instr.rd()] = regs[instr.rs1()] >> instr.shamt();
+			/*spandan--------------------*/
+			//For RISC-V instruction, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			break;
 
 		case Opcode::LUI:
 			regs[instr.rd()] = instr.U_imm();
+			/*spandan--------------------*/
+			//For RISC-V instruction, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			break;
 
 #ifndef PURE
 		case Opcode::AUIPC:
 			regs[instr.rd()] = last_pc + instr.U_imm();
+			/*spandan--------------------*/
+			//For RISC-V instruction, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			break;
 
 #else
@@ -877,7 +1092,7 @@ void ISS::exec_step() {
 		case Opcode::AUIPC: { 
 			Capability cd;
 
-			cd.addr = pc;
+			cd.addr = last_pc;
 			cd.caps = cpc;
 			cd.tag = pc_tag;
 			int32_t offset = (instr.U_imm()) << 12;
@@ -898,6 +1113,12 @@ void ISS::exec_step() {
 			pc = last_pc + instr.J_imm();
 			trap_check_pc_alignment();
 			regs[instr.rd()] = link;
+			/*spandan--------------------*/
+			//For RISC-V instruction, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 		} break;
 
 #else
@@ -905,19 +1126,22 @@ void ISS::exec_step() {
 		case Opcode::JAL: {
 			Capability cd;
 
-			cd.addr = pc;
+			uint32_t link = pc;
+			cd.addr = last_pc;
 			cd.caps = cpc;
 			cd.tag = pc_tag;
 			uint8_t cd_otype = BIT_SLICE( (cd.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT);
 			int32_t offset = (instr.J_imm());
 
 			check_jal_exceptions(32, cd, offset);
-			pc = static_cast<uint32_t>(static_cast<int64_t>(pc) + offset);
+			pc = static_cast<uint32_t>(static_cast<int64_t>(last_pc) + offset);
 			trap_check_pc_alignment();
 
-			bool fast_rep_check = set_offset(cd, 0, false);
+			int64_t pc_offset = (int64_t)link - last_pc;
+			bool fast_rep_check = set_offset(cd, pc_offset, false);
 			assert(fast_rep_check && "Link cap should always be representable");
 			assert( (cd_otype == Unsealed) && "Link cap should always be unsealed");
+			cd.addr = link;
 
 			regs[instr.rd()] = (cd.addr);
 			regs.cheri[instr.rd()] = replace_bits(cd.caps, CAP_OTYPE_BOT, CAP_OTYPE_TOP, Sentry);
@@ -933,6 +1157,12 @@ void ISS::exec_step() {
 			pc = (regs[instr.rs1()] + instr.I_imm()) & ~1;
 			trap_check_pc_alignment();
 			regs[instr.rd()] = link;
+			/*spandan--------------------*/
+			//For RISC-V instruction, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 		} break;
 
 #else
@@ -955,13 +1185,15 @@ void ISS::exec_step() {
 			check_jalr_exceptions((RS1), cs1, offset);
 
 			bool fast_rep_check;
-			cd.addr = link;
+			cd.addr = last_pc;
 			cd.caps = clink;
 			uint8_t cd_otype = BIT_SLICE((cd.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT); 
 			
 			assert( (cd_otype == Unsealed) && "Link capability should always be unsealed" );
-			fast_rep_check = set_offset(cd, 0, false);
+			int64_t pc_offset = (int64_t)link - last_pc;
+			fast_rep_check = set_offset(cd, pc_offset, false);
 			assert( (fast_rep_check) && "Link capability should always be representable" );
+			cd.addr = link;
 			
 			regs[instr.rd()] = (cd.addr);
 			regs.cheri[instr.rd()] = replace_bits(cd.caps, CAP_OTYPE_BOT, CAP_OTYPE_TOP, Sentry);
@@ -994,13 +1226,15 @@ void ISS::exec_step() {
 			check_jalr_exceptions((RS1), cs1, 0);
 
 			bool fast_rep_check;
-			cd.addr = link;
+			cd.addr = last_pc;
 			cd.caps = clink;
 			uint8_t cd_otype = BIT_SLICE((cd.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT); 
 			
 			assert( (cd_otype == Unsealed) && "Link capability should always be unsealed" );
-			fast_rep_check = set_offset(cd, 0, false);
+			int64_t pc_offset = (int64_t)link - last_pc;
+			fast_rep_check = set_offset(cd, pc_offset, false);
 			assert( (fast_rep_check) && "Link capability should always be representable" );
+			cd.addr = link;
 			
 			regs[instr.rd()] = (cd.addr);
 			regs.cheri[instr.rd()] = replace_bits(cd.caps, CAP_OTYPE_BOT, CAP_OTYPE_TOP, Sentry);
@@ -1033,6 +1267,12 @@ void ISS::exec_step() {
 			trap_check_pc_alignment();
 			
 			regs[instr.rd()] = link_offset;
+			/*spandan--------------------*/
+			//If target register is int, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 		} break;
 
 		case Opcode::CINVOKE: {
@@ -1223,6 +1463,12 @@ void ISS::exec_step() {
 			uint32_t tags = mem->load_tags(cs1.addr);
 
 			regs[instr.rd()] = tags;
+			/*spandan--------------------*/
+			//If target register is int, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 		} break;
 
 		case Opcode::LD: {
@@ -1461,18 +1707,36 @@ void ISS::exec_step() {
 		case Opcode::LB: {
 			uint32_t addr = regs[instr.rs1()] + instr.I_imm();
 			regs[instr.rd()] = mem->load_byte(addr);
+			/*spandan--------------------*/
+			//For RISC-V instructions, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 		} break;
 
 		case Opcode::LH: {
 			uint32_t addr = regs[instr.rs1()] + instr.I_imm();
 			trap_check_addr_alignment<2, true>(addr);
 			regs[instr.rd()] = mem->load_half(addr);
+			/*spandan--------------------*/
+			//If target register is int, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 		} break;
 
 		case Opcode::LW: {
 			uint32_t addr = regs[instr.rs1()] + instr.I_imm();
 			trap_check_addr_alignment<4, true>(addr);
 			regs[instr.rd()] = mem->load_word(addr);
+			/*spandan--------------------*/
+			//If target register is int, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 		} break;
 
 		case Opcode::LBU: {
@@ -1484,48 +1748,102 @@ void ISS::exec_step() {
 			uint32_t addr = regs[instr.rs1()] + instr.I_imm();
 			trap_check_addr_alignment<2, true>(addr);
 			regs[instr.rd()] = mem->load_uhalf(addr);
+			/*spandan--------------------*/
+			//If target register is int, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 		} break;
 
-		case Opcode::BEQ:
+		case Opcode::BEQ: {
 			if (regs[instr.rs1()] == regs[instr.rs2()]) {
+				Capability cs;
+				cs.addr = last_pc;
+				cs.caps = cpc;
+				cs.tag = pc_tag;
+				int64_t pc_offset = (int64_t)(instr.B_imm());
+				bool fast_rep_check = set_offset(cs, pc_offset, false);
+
+				assert(fast_rep_check && "New PCC should always be representable");
 				pc = last_pc + instr.B_imm();
 				trap_check_pc_alignment();
-			}
+			}}
 			break;
 
-		case Opcode::BNE:
+		case Opcode::BNE: {
 			if (regs[instr.rs1()] != regs[instr.rs2()]) {
+				Capability cs;
+				cs.addr = last_pc;
+				cs.caps = cpc;
+				cs.tag = pc_tag;
+				int64_t pc_offset = (int64_t)(instr.B_imm());
+				bool fast_rep_check = set_offset(cs, pc_offset, false);
+
+				assert(fast_rep_check && "New PCC should always be representable");
 				pc = last_pc + instr.B_imm();
 				trap_check_pc_alignment();
-			}
+			}}
 			break;
 
-		case Opcode::BLT:
+		case Opcode::BLT: {
 			if (regs[instr.rs1()] < regs[instr.rs2()]) {
+				Capability cs;
+				cs.addr = last_pc;
+				cs.caps = cpc;
+				cs.tag = pc_tag;
+				int64_t pc_offset = (int64_t)(instr.B_imm());
+				bool fast_rep_check = set_offset(cs, pc_offset, false);
+
+				assert(fast_rep_check && "New PCC should always be representable");
 				pc = last_pc + instr.B_imm();
 				trap_check_pc_alignment();
-			}
+			}}
 			break;
 
-		case Opcode::BGE:
+		case Opcode::BGE: {
 			if (regs[instr.rs1()] >= regs[instr.rs2()]) {
+				Capability cs;
+				cs.addr = last_pc;
+				cs.caps = cpc;
+				cs.tag = pc_tag;
+				int64_t pc_offset = (int64_t)(instr.B_imm());
+				bool fast_rep_check = set_offset(cs, pc_offset, false);
+
+				assert(fast_rep_check && "New PCC should always be representable");
 				pc = last_pc + instr.B_imm();
 				trap_check_pc_alignment();
-			}
+			}}
 			break;
 
-		case Opcode::BLTU:
+		case Opcode::BLTU: {
 			if ((uint32_t)regs[instr.rs1()] < (uint32_t)regs[instr.rs2()]) {
+				Capability cs;
+				cs.addr = last_pc;
+				cs.caps = cpc;
+				cs.tag = pc_tag;
+				int64_t pc_offset = (int64_t)(instr.B_imm());
+				bool fast_rep_check = set_offset(cs, pc_offset, false);
+
+				assert(fast_rep_check && "New PCC should always be representable");
 				pc = last_pc + instr.B_imm();
 				trap_check_pc_alignment();
-			}
+			}}
 			break;
 
-		case Opcode::BGEU:
+		case Opcode::BGEU: {
 			if ((uint32_t)regs[instr.rs1()] >= (uint32_t)regs[instr.rs2()]) {
+				Capability cs;
+				cs.addr = last_pc;
+				cs.caps = cpc;
+				cs.tag = pc_tag;
+				int64_t pc_offset = (int64_t)(instr.B_imm());
+				bool fast_rep_check = set_offset(cs, pc_offset, false);
+
+				assert(fast_rep_check && "New PCC should always be representable");
 				pc = last_pc + instr.B_imm();
 				trap_check_pc_alignment();
-			}
+			}}
 			break;
 
 		case Opcode::FENCE:
@@ -1567,6 +1885,12 @@ void ISS::exec_step() {
 				auto rs1_val = regs[instr.rs1()];
 				if (rd != RegFile::zero) {
 					regs[instr.rd()] = get_csr_value(addr);
+					/*spandan--------------------*/
+					//For RISC-V instructions, target register should not
+					//retain Capability properties 
+					regs.cheri[instr.rd()] = 0;
+					regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+					/*spandan--------------------*/
 				}
 				set_csr_value(addr, rs1_val);
 			}
@@ -1582,8 +1906,15 @@ void ISS::exec_step() {
 				auto rd = instr.rd();
 				auto rs1_val = regs[rs1];
 				auto csr_val = get_csr_value(addr);
-				if (rd != RegFile::zero)
+				if (rd != RegFile::zero) {
 					regs[rd] = csr_val;
+					/*spandan--------------------*/
+					//For RISC-V instructions, target register should not
+					//retain Capability properties 
+					regs.cheri[instr.rd()] = 0;
+					regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+					/*spandan--------------------*/
+				}
 				if (write)
 					set_csr_value(addr, csr_val | rs1_val);
 			}
@@ -1599,8 +1930,15 @@ void ISS::exec_step() {
 				auto rd = instr.rd();
 				auto rs1_val = regs[rs1];
 				auto csr_val = get_csr_value(addr);
-				if (rd != RegFile::zero)
+				if (rd != RegFile::zero) {
 					regs[rd] = csr_val;
+					/*spandan--------------------*/
+					//For RISC-V instructions, target register should not
+					//retain Capability properties 
+					regs.cheri[instr.rd()] = 0;
+					regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+					/*spandan--------------------*/
+				}
 				if (write)
 					set_csr_value(addr, csr_val & ~rs1_val);
 			}
@@ -1614,6 +1952,12 @@ void ISS::exec_step() {
 				auto rd = instr.rd();
 				if (rd != RegFile::zero) {
 					regs[rd] = get_csr_value(addr);
+					/*spandan--------------------*/
+					//For RISC-V instructions, target register should not
+					//retain Capability properties 
+					regs.cheri[instr.rd()] = 0;
+					regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+					/*spandan--------------------*/
 				}
 				set_csr_value(addr, instr.zimm());
 			}
@@ -1628,8 +1972,15 @@ void ISS::exec_step() {
 			} else {
 				auto csr_val = get_csr_value(addr);
 				auto rd = instr.rd();
-				if (rd != RegFile::zero)
+				if (rd != RegFile::zero) {
 					regs[rd] = csr_val;
+					/*spandan--------------------*/
+					//For RISC-V instructions, target register should not
+					//retain Capability properties 
+					regs.cheri[instr.rd()] = 0;
+					regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+					/*spandan--------------------*/
+				}
 				if (write)
 					set_csr_value(addr, csr_val | zimm);
 			}
@@ -1686,8 +2037,15 @@ void ISS::exec_step() {
 			} else {
 				auto csr_val = get_csr_value(addr);
 				auto rd = instr.rd();
-				if (rd != RegFile::zero)
+				if (rd != RegFile::zero) {
 					regs[rd] = csr_val;
+					/*spandan--------------------*/
+					//For RISC-V instructions, target register should not
+					//retain Capability properties 
+					regs.cheri[instr.rd()] = 0;
+					regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+					/*spandan--------------------*/
+				}
 				if (write)
 					set_csr_value(addr, csr_val & ~zimm);
 			}
@@ -1697,24 +2055,48 @@ void ISS::exec_step() {
             REQUIRE_ISA(M_ISA_EXT);
 			int64_t ans = (int64_t)regs[instr.rs1()] * (int64_t)regs[instr.rs2()];
 			regs[instr.rd()] = ans & 0xFFFFFFFF;
+			/*spandan--------------------*/
+			//For RISC-V instructions, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 		} break;
 
 		case Opcode::MULH: {
             REQUIRE_ISA(M_ISA_EXT);
 			int64_t ans = (int64_t)regs[instr.rs1()] * (int64_t)regs[instr.rs2()];
 			regs[instr.rd()] = (ans & 0xFFFFFFFF00000000) >> 32;
+			/*spandan--------------------*/
+			//For RISC-V instructions, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 		} break;
 
 		case Opcode::MULHU: {
             REQUIRE_ISA(M_ISA_EXT);
 			int64_t ans = ((uint64_t)(uint32_t)regs[instr.rs1()]) * (uint64_t)((uint32_t)regs[instr.rs2()]);
 			regs[instr.rd()] = (ans & 0xFFFFFFFF00000000) >> 32;
+			/*spandan--------------------*/
+			//For RISC-V instructions, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 		} break;
 
 		case Opcode::MULHSU: {
             REQUIRE_ISA(M_ISA_EXT);
 			int64_t ans = (int64_t)regs[instr.rs1()] * (uint64_t)((uint32_t)regs[instr.rs2()]);
 			regs[instr.rd()] = (ans & 0xFFFFFFFF00000000) >> 32;
+			/*spandan--------------------*/
+			//For RISC-V instructions, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 		} break;
 
 		case Opcode::DIV: {
@@ -1728,6 +2110,12 @@ void ISS::exec_step() {
 			} else {
 				regs[instr.rd()] = a / b;
 			}
+			/*spandan--------------------*/
+			//For RISC-V instructions, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 		} break;
 
 		case Opcode::DIVU: {
@@ -1739,6 +2127,12 @@ void ISS::exec_step() {
 			} else {
 				regs[instr.rd()] = (uint32_t)a / (uint32_t)b;
 			}
+			/*spandan--------------------*/
+			//For RISC-V instructions, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 		} break;
 
 		case Opcode::REM: {
@@ -1752,6 +2146,12 @@ void ISS::exec_step() {
 			} else {
 				regs[instr.rd()] = a % b;
 			}
+			/*spandan--------------------*/
+			//For RISC-V instructions, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 		} break;
 
 		case Opcode::REMU: {
@@ -1763,6 +2163,12 @@ void ISS::exec_step() {
 			} else {
 				regs[instr.rd()] = (uint32_t)a % (uint32_t)b;
 			}
+			/*spandan--------------------*/
+			//For RISC-V instructions, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 		} break;
 
 		case Opcode::LR_W: {
@@ -1770,6 +2176,12 @@ void ISS::exec_step() {
 			uint32_t addr = regs[instr.rs1()];
 			trap_check_addr_alignment<4, true>(addr);
 			regs[instr.rd()] = mem->atomic_load_reserved_word(addr);
+			/*spandan--------------------*/
+			//For RISC-V instructions, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			if (lr_sc_counter == 0)
 			    lr_sc_counter = 17;  // this instruction + 16 additional ones, (an over-approximation) to cover the RISC-V forward progress property
 		} break;
@@ -1779,6 +2191,12 @@ void ISS::exec_step() {
 			uint32_t addr = regs[instr.rs1()];
 			trap_check_addr_alignment<4, false>(addr);
 			uint32_t val = regs[instr.rs2()];
+			/*spandan--------------------*/
+			//For RISC-V instructions, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			regs[instr.rd()] = 1;  // failure by default (in case a trap is thrown)
 			regs[instr.rd()] = mem->atomic_store_conditional_word(addr, val) ? 0 : 1;  // overwrite result (in case no trap is thrown)
 			lr_sc_counter = 0;
@@ -1963,6 +2381,12 @@ void ISS::exec_step() {
 			fp_prepare_instr();
 			fp_setup_rm();
 			regs[RD] = f32_to_i32(fp_regs.f32(RS1), softfloat_roundingMode, true);
+			/*spandan--------------------*/
+			//For RISC-V instructions, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			fp_finish_instr();
 		} break;
 
@@ -1971,6 +2395,12 @@ void ISS::exec_step() {
 			fp_prepare_instr();
 			fp_setup_rm();
 			regs[RD] = f32_to_ui32(fp_regs.f32(RS1), softfloat_roundingMode, true);
+			/*spandan--------------------*/
+			//For RISC-V instructions, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			fp_finish_instr();
 		} break;
 
@@ -2028,12 +2458,24 @@ void ISS::exec_step() {
             REQUIRE_ISA(F_ISA_EXT);
 			fp_prepare_instr();
 			regs[RD] = fp_regs.u32(RS1);
+			/*spandan--------------------*/
+			//For RISC-V instructions, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 		} break;
 
 		case Opcode::FEQ_S: {
             REQUIRE_ISA(F_ISA_EXT);
 			fp_prepare_instr();
 			regs[RD] = f32_eq(fp_regs.f32(RS1), fp_regs.f32(RS2));
+			/*spandan--------------------*/
+			//For RISC-V instructions, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			fp_update_exception_flags();
 		} break;
 
@@ -2041,6 +2483,12 @@ void ISS::exec_step() {
             REQUIRE_ISA(F_ISA_EXT);
 			fp_prepare_instr();
 			regs[RD] = f32_lt(fp_regs.f32(RS1), fp_regs.f32(RS2));
+			/*spandan--------------------*/
+			//For RISC-V instructions, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			fp_update_exception_flags();
 		} break;
 
@@ -2048,6 +2496,12 @@ void ISS::exec_step() {
             REQUIRE_ISA(F_ISA_EXT);
 			fp_prepare_instr();
 			regs[RD] = f32_le(fp_regs.f32(RS1), fp_regs.f32(RS2));
+			/*spandan--------------------*/
+			//For RISC-V instructions, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 			fp_update_exception_flags();
 		} break;
 
@@ -2055,6 +2509,12 @@ void ISS::exec_step() {
             REQUIRE_ISA(F_ISA_EXT);
 			fp_prepare_instr();
 			regs[RD] = f32_classify(fp_regs.f32(RS1));
+			/*spandan--------------------*/
+			//For RISC-V instructions, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
 		} break;
 
 			// RV32D Extension
@@ -2230,6 +2690,12 @@ void ISS::exec_step() {
             REQUIRE_ISA(D_ISA_EXT);
             fp_prepare_instr();
             regs[RD] = f64_eq(fp_regs.f64(RS1), fp_regs.f64(RS2));
+			/*spandan--------------------*/
+			//For RISC-V instructions, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
             fp_update_exception_flags();
         } break;
 
@@ -2237,6 +2703,12 @@ void ISS::exec_step() {
             REQUIRE_ISA(D_ISA_EXT);
             fp_prepare_instr();
             regs[RD] = f64_lt(fp_regs.f64(RS1), fp_regs.f64(RS2));
+			/*spandan--------------------*/
+			//For RISC-V instructions, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
             fp_update_exception_flags();
         } break;
 
@@ -2244,6 +2716,12 @@ void ISS::exec_step() {
             REQUIRE_ISA(D_ISA_EXT);
             fp_prepare_instr();
             regs[RD] = f64_le(fp_regs.f64(RS1), fp_regs.f64(RS2));
+			/*spandan--------------------*/
+			//For RISC-V instructions, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
             fp_update_exception_flags();
         } break;
 
@@ -2251,6 +2729,12 @@ void ISS::exec_step() {
             REQUIRE_ISA(D_ISA_EXT);
             fp_prepare_instr();
             regs[RD] = (int64_t)f64_classify(fp_regs.f64(RS1));
+			/*spandan--------------------*/
+			//For RISC-V instructions, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
         } break;
 
         case Opcode::FCVT_W_D: {
@@ -2258,6 +2742,12 @@ void ISS::exec_step() {
             fp_prepare_instr();
             fp_setup_rm();
             regs[RD] = f64_to_i32(fp_regs.f64(RS1), softfloat_roundingMode, true);
+			/*spandan--------------------*/
+			//For RISC-V instructions, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
             fp_finish_instr();
         } break;
 
@@ -2266,6 +2756,12 @@ void ISS::exec_step() {
             fp_prepare_instr();
             fp_setup_rm();
             regs[RD] = (int32_t)f64_to_ui32(fp_regs.f64(RS1), softfloat_roundingMode, true);
+			/*spandan--------------------*/
+			//For RISC-V instructions, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
             fp_finish_instr();
         } break;
 
@@ -3111,9 +3607,11 @@ Capability ISS::get_scr(uint8_t scr) {
 	Capability cd;
 	switch (scr) {
 		case 0: {
-			cd.addr = pc; cd.caps = cpc; cd.tag = pc_tag;
-			bool fast_rep_check = set_offset(cd, 0, false);
+			cd.addr = last_pc; cd.caps = cpc; cd.tag = pc_tag;
+			int64_t pc_offset = (int64_t)pc - last_pc;
+			bool fast_rep_check = set_offset(cd, pc_offset, false);
 			assert ( fast_rep_check && "PC should always be representable" );
+			cd.addr = pc;
 			} break;
 		case 1: 
 			cd.addr = pre_ddc; cd.caps = cpre_ddc; cd.tag = pre_ddc_tag;
@@ -3300,7 +3798,44 @@ void ISS::check_ltags_exceptions(uint32_t regnum, Capability cs1) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
 		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
 	}
-	else if ( ((cs1.addr) + (CAP_LEN/8)) > cs1_top ) {
+	else if ( ((int64_t)(cs1.addr) + (CAP_LEN/8)) > cs1_top ) {
+		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
+		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
+	}
+	else return;
+}
+
+
+//Raise trap for instruction fetch
+void ISS::check_fetch_exceptions(uint32_t regnum, Capability cs) {
+	uint32_t xtval_reg = replace_bits( (csrs.mtval.reg), CAP_ID_BOT, CAP_ID_TOP, regnum);
+	uint32_t cs_perms = BIT_SLICE( (cs.caps), CAP_PERM_TOP, CAP_PERM_BOT);
+	uint32_t cs_base = get_base((cs.addr), (cs.caps));
+	uint32_t cs_top = get_top((cs.addr), (cs.caps));
+	uint8_t cs_otype = BIT_SLICE( (cs.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT );
+	int64_t basecheck = static_cast<int64_t>(cs.addr);
+
+	if (not(cs.tag)) {
+		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_TAG_VIOLATE);
+		raise_trap(EXC_TAG_VIOLATE, xtval_reg);
+	}
+	else if (cs_otype != Unsealed) {
+		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_SEAL_VIOLATE);
+		raise_trap(EXC_SEAL_VIOLATE, xtval_reg);
+	}
+	else if (BIT_SINGLE(cs_perms, PERMIT_LOAD) == 0) {
+		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_LOAD_VIOLATE);
+		raise_trap(EXC_PERM_LOAD_VIOLATE, xtval_reg);
+	}
+	else if (BIT_SINGLE(cs_perms, PERMIT_EXECUTE) == 0) {
+		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_EXECUTE_VIOLATE);
+		raise_trap(EXC_PERM_EXECUTE_VIOLATE, xtval_reg);
+	}
+	else if ( basecheck < cs_base ){
+		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
+		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
+	}
+	else if ( (basecheck + MIN_INSTR_BYTES) > cs_top ) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
 		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
 	}
@@ -3510,7 +4045,7 @@ void ISS::check_invoke_exceptions(uint32_t regnum1, uint32_t regnum2, Capability
 		xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
 		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg1);
 	}
-	else if ( ((cs1.addr) + MIN_INSTR_BYTES) > cs1_top ) {
+	else if ( ((int64_t)(cs1.addr) + MIN_INSTR_BYTES) > cs1_top ) {
 		xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
 		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg1);
 	}
@@ -3973,12 +4508,13 @@ void ISS::show() {
 	regs.show();
 	//std::cout << "ddc = " << std::hex << pc << std::endl; //spandan
 /*spandan------------------------------------------------------*/
-	std::cout << "pcc = " << std::hex << pc; 
-	std::cout << "\tcpcc = " << std::hex << cpc << std::endl;
+	std::cout << "pc = " << std::hex << last_pc; 
+	std::cout << "\tnext_pc = " << std::hex << pc;
+	std::cout << "\tcpc = " << std::hex << cpc;
+	std::cout << "\tpc_tag = " << std::hex << pc_tag << std::endl;
 	std::cout << "ddc = " << std::hex << pre_ddc; 
-	std::cout << "\tcddc = " << std::hex << cpre_ddc << std::endl;
-	std::cout << "last_pc = " << std::hex << last_pc; 
-	std::cout << "\tclast_pc = " << std::hex << clast_pc << std::endl;
+	std::cout << "\tcddc = " << std::hex << cpre_ddc; 
+	std::cout << "\tddc_tag = " << std::hex << pre_ddc_tag << std::endl;
 /*spandan------------------------------------------------------*/
 	std::cout << "num-instr = " << std::dec << csrs.instret.reg << std::endl;
 }
