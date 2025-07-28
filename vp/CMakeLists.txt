@@ -4,6 +4,8 @@ project(riscv-vp
 )
 
 option(USE_SYSTEM_SYSTEMC "use systemc version provided by the system" OFF)
+#spandan: cmake -DUSE_PURE_CAPABILITY=ON ..
+option(USE_PURE_CAPABILITY "use only capabilities instead of pointers" OFF)
 
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Debug)
@@ -11,6 +13,12 @@ endif()
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_FLAGS "-Wall -Wextra -Wno-unused-parameter -Wpedantic")
+# spandan--------------------------------------------------------------------
+if (USE_PURE_CAPABILITY)
+	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DPURE")
+	message(STATUS "CMAKE_CXX_FLAGS = ${CMAKE_CXX_FLAGS}")
+endif()
+# spandan--------------------------------------------------------------------
 set(CMAKE_CXX_FLAGS_DEBUG "-g3")        #"-fsanitize=address -fno-omit-frame-pointer"
 set(CMAKE_CXX_FLAGS_RELEASE "-O3")
 

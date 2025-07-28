@@ -183,12 +183,37 @@ struct CombinedMemoryInterface : public sc_core::sc_module,
 			}
 		}
 
-		assert( 0 && "TLM transactions not implemented yet" ); //spandan
-		/*
-		T ans;
-		_do_transaction(tlm::TLM_READ_COMMAND, addr, (uint8_t *)&ans, sizeof(T));
-		return ans;
-		*/
+		//assert( 0 && "TLM transactions not implemented yet" ); //spandan
+		//Check if address is aligned
+		uint32_t cap_addr;
+		_do_transaction(tlm::TLM_READ_COMMAND, addr, (uint8_t *)&cap_addr, sizeof(uint32_t), tlm_utils::Type::CAPABILITY);
+
+		uint64_t tag_bit_addr = addr / (BYTES_PER_TAG);
+		uint64_t tag_byte_addr = tag_bit_addr/8;
+		uint8_t tag_byte_offset = tag_bit_addr%8;
+
+		uint64_t start_addr;
+		uint8_t copy_size;
+		T mask = ~0;
+		if (addr >= 8*(BYTES_PER_TAG)*sizeof(T)) {
+			start_addr = addr - 8*(BYTES_PER_TAG)*sizeof(T);
+			copy_size = sizeof(T) + 1;
+		}
+		else {
+			start_addr = 0;
+			copy_size = tag_byte_addr + 1;
+			mask = ~(mask << (tag_bit_addr + 1));
+		}
+
+		static_assert(std::is_integral<T>::value, "integer type required");
+		uint64_t ans = 0;
+		_do_transaction(tlm::TLM_READ_COMMAND, start_addr, (uint8_t *)&ans, copy_size, tlm_utils::Type::TAG);
+
+		T final_ans;
+		if (addr >= 8*(BYTES_PER_TAG)*sizeof(T)) final_ans = static_cast<T>((ans >> (tag_byte_offset + 1)) & mask);
+		else final_ans = static_cast<T>(ans & mask);
+
+		return final_ans;
 	}
 
 	template <typename T>
@@ -204,12 +229,19 @@ struct CombinedMemoryInterface : public sc_core::sc_module,
 			}
 		}
 
-		assert( 0 && "TLM transactions not implemented yet" ); //spandan
-		/*
+		//assert( 0 && "TLM transactions not implemented yet" ); //spandan
 		T ans;
-		_do_transaction(tlm::TLM_READ_COMMAND, addr, (uint8_t *)&ans, sizeof(T));
+		uint8_t field_offset = 0;
+		
+		_do_transaction(tlm::TLM_READ_COMMAND, (addr+field_offset), (uint8_t *)&(ans.addr), sizeof(ans.addr), 
+						tlm_utils::Type::CAPABILITY);
+		field_offset += sizeof(ans.addr);
+		_do_transaction(tlm::TLM_READ_COMMAND, (addr+field_offset), (uint8_t *)&(ans.caps), sizeof(ans.caps), 
+						tlm_utils::Type::DATA);
+
+		ans.tag = get_tag(addr);
+
 		return ans;
-		*/
 	}
 
 	template <typename T>
@@ -226,8 +258,16 @@ struct CombinedMemoryInterface : public sc_core::sc_module,
 		}
 
 		if (!done) {
-			assert( 0 && "TLM transactions not implemented yet" ); //spandan
-			//_do_transaction(tlm::TLM_WRITE_COMMAND, addr, (uint8_t *)&value, sizeof(T));
+			//assert( 0 && "TLM transactions not implemented yet" ); //spandan
+			uint8_t field_offset = 0;
+
+			_do_transaction(tlm::TLM_WRITE_COMMAND, (addr+field_offset), (uint8_t *)&(cs.addr), sizeof(cs.addr), 
+						tlm_utils::Type::CAPABILITY);
+			field_offset += sizeof(cs.addr);
+			_do_transaction(tlm::TLM_WRITE_COMMAND, (addr+field_offset), (uint8_t *)&(cs.caps), sizeof(cs.caps), 
+						tlm_utils::Type::DATA);
+			
+			set_tag(addr, cs.tag);
 		}
 		atomic_unlock();
 	}

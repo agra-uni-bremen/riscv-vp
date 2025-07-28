@@ -114,7 +114,8 @@ unsigned long buildCap(Capability newcap, unsigned authority) {
 		CapEncoding C = create_ddc_aux();
 		C = setPerms(C, newcap.perms);
 		C = setOtype(C, newcap.otype);
-		unsigned mem_addr = 0x100;
+		unsigned mem_addr = 0x10;
+		//unsigned mem_addr = 0x100;
 		asm volatile (
 		    "add a2, zero, %[x]\n\t"
 		    "csethigh a2, a2, %[y]\n\t"
@@ -141,6 +142,7 @@ unsigned long buildCap(Capability newcap, unsigned authority) {
 	}
 }
 
+
 void checktags(unsigned addr) {
 	CapEncoding C = create_ddc_aux();
 	asm volatile (
@@ -148,32 +150,11 @@ void checktags(unsigned addr) {
 		"csethigh a5, a5, %[y]\n\t"
 		"cbuildcap a6, zero, a5\n\t"
 		"cloadtags t2, a6\n\t"
-		: /* Outputs */
+		: // Outputs
 		: [x] "r" (addr),
-		  [y] "r" (C.caps) /* Inputs */
-		: "t2", "a5", "a6" /* Clobbers */
+		  [y] "r" (C.caps) // Inputs
+		: "t2", "a5", "a6" // Clobbers
 	);
 	return;
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
