@@ -116,6 +116,7 @@ unsigned long buildCap(Capability newcap, unsigned authority) {
 		C = setOtype(C, newcap.otype);
 		unsigned mem_addr = 0x10;
 		//unsigned mem_addr = 0x100;
+		unsigned mem_ptr = 0x11;
 		asm volatile (
 		    "add a2, zero, %[x]\n\t"
 		    "csethigh a2, a2, %[y]\n\t"
@@ -126,12 +127,14 @@ unsigned long buildCap(Capability newcap, unsigned authority) {
 		    "cgettop t1, a3\n\t"
 		    "scddc %[addr], a3\n\t"
 		    "lcddc a4, %[addr]\n\t"
+		    "cfromptr a2, a3, %[w]\n\t"
 		    //"cloadtags t2, a4\n\t"
 		    : /* Outputs */
 		    : [x] "r" (newcap.base), 
 		      [y] "r" (C.caps),
 		      [l] "r" (newcap.len),
 		      [z] "r" (newcap.addr),
+		      [w] "r" (mem_ptr),
 		      [addr] "r" (mem_addr) /* Inputs */
 		    : "t0", "t1", "t2", "a2", "a3", "a4"  /* Clobbers */
 		);

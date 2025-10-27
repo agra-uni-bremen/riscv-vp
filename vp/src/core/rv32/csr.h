@@ -46,6 +46,70 @@
 
 namespace rv32 {
 
+/*RVFI-----------------------------------------------------------------------*/
+struct RVFI_DII_exec_packet {
+	private:
+		uint8_t data[88];
+
+	public:
+		void reset_data() {
+			for (uint32_t i=0; i<88; i++) data[i] = 0;
+		}
+
+		const uint8_t* get_data() const { return data; }
+
+		size_t get_data_size() const { return sizeof(data); }
+
+		void setByte(size_t index, uint8_t value){
+			assert(index < sizeof(data) && "index out of range");
+			data[index] = value;
+		}
+
+		void setU64(size_t offset, uint64_t value) {
+			assert ( (offset <= (sizeof(data) - 8)) && "index out of range" );
+			for (uint8_t i=0; i<8; i++) {
+				data[offset + i] = static_cast<uint8_t>(value >> (i*8));
+			}
+		}
+
+		void set_trap_handler(uint8_t value) { setByte(87, value); }
+
+		void set_halt_indicator(uint8_t value) { setByte(86, value); }
+
+		void set_trap_indicator(uint8_t value) { setByte(85, value); }
+
+		void set_rd_addr(uint8_t regaddr) { setByte(84, regaddr); }
+
+		void set_rs2_addr(uint8_t regaddr) { setByte(83, regaddr); }
+
+		void set_rs1_addr(uint8_t regaddr) { setByte(82, regaddr); }
+
+		void write_mem_mask(uint8_t mask) { setByte(81, mask); }
+
+		void read_mem_mask(uint8_t mask) { setByte(80, mask); }
+
+		void write_mem_data(uint64_t mem_data) { setU64(72, mem_data); }
+
+		void read_mem_data(uint64_t mem_data) { setU64(64, mem_data); }
+
+		void set_mem_addr(uint64_t mem_addr) { setU64(56, mem_addr); }
+
+		void set_rd_data(uint64_t value) { setU64(48, value); }
+
+		void set_rs2_data(uint64_t value) { setU64(40, value); }
+
+		void set_rs1_data(uint64_t value) { setU64(32, value); }
+
+		void set_instr(uint64_t instr) { setU64(24, instr); }
+
+		void set_pc_after(uint64_t pc) { setU64(16, pc); }
+
+		void set_pc_before(uint64_t pc) { setU64(8, pc); }
+
+		void set_instr_number(uint64_t num) { setU64(0, num); }
+};
+/*RVFI-----------------------------------------------------------------------*/
+
 /*spandan--------------------------------------------------------------------*/
 //CHERI otypes
 enum Otypes {

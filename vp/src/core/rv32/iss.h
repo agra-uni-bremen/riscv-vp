@@ -44,6 +44,8 @@ struct SetBound_flag {
 	bool len;
 	bool mask;
 };
+
+RVFI_DII_exec_packet rvfi; //for collecting execution data
 /*spandan---------------------------------------------------------*/
 
 struct RegFile {

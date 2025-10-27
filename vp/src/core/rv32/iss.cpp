@@ -161,17 +161,41 @@ void ISS::exec_step() {
 	cs.addr = pc;
 	cs.caps = cpc;
 	cs.tag = pc_tag;
+
+#ifdef TESTRIG
+	uint64_t pc_before = static_cast<uint64_t>(pc);
+	rvfi.set_pc_before(pc_before); //Set pc_before
+	rvfi.set_trap_indicator(1); //RVFI: Set trap indicator before exception
 	check_fetch_exceptions(32, cs);
+	rvfi.set_trap_indicator(0); //RVFI: Unset trap indicator
+#else
+	check_fetch_exceptions(32, cs);
+#endif
 /*spandan-----------------------*/
+#ifdef TESTRIG
+	rvfi.set_trap_indicator(1); //RVFI: Set trap indicator before exception
+	if ((pc & ~pc_alignment_mask()) != 0) //Send packet
+	rvfi.set_trap_indicator(0); //RVFI: Unset trap indicator
+#else
 	assert(((pc & ~pc_alignment_mask()) == 0) && "misaligned instruction");
+#endif
 
 	try {
+#ifdef TESTRIG
+		//Take instr from socket
+		rvfi.set_instr(instr.data()); //Set instruction word
+#else
 		uint32_t mem_word = instr_mem->load_instr(pc);
 		instr = Instruction(mem_word);
+#endif
 	} catch (SimulationTrap &e) {
+#ifdef TESTRIG
+		//Send packet
+#else
 	/*spandan--------------------------*/
 		if (trace)
 			std::cout << "take trap " << e.reason << ", mtval=" << e.mtval << std::endl;
+		//std::cout << "Set Trap handler" << std::endl; //RVFI
 		auto target_mode = prepare_trap(e);
 		switch_to_trap_handler(target_mode);
 	/*spandan--------------------------*/
@@ -180,6 +204,7 @@ void ISS::exec_step() {
 		instr = Instruction(0);
 		throw;
 		*/
+#endif
 	}
 
 	if (instr.is_compressed()) {
@@ -190,6 +215,10 @@ void ISS::exec_step() {
     } else {
 		op = instr.decode_normal(RV32);
 		pc += 4;
+#ifdef TESTRIG
+		uint64_t pc_after = static_cast<uint64_t>(pc);
+		rvfi.set_pc_after(pc_after); //Set pc_after
+#endif
 	}
 
 	if (trace) {
@@ -225,9 +254,14 @@ void ISS::exec_step() {
 
 	switch (op) {
 		case Opcode::UNDEF:
+#ifdef TESTRIG
+			rvfi.set_trap_indicator(1); 
+			//Send packet
+#endif
 			if (trace)
 				std::cout << "[ISS] WARNING: unknown instruction '" << std::to_string(instr.data()) << "' at address '"
 				          << std::to_string(last_pc) << "'" << std::endl;
+			std::cout << "Set Trap indicator" << std::endl; //RVFI
 			raise_trap(EXC_ILLEGAL_INSTR, instr.data());
 			break;
 
@@ -239,6 +273,13 @@ void ISS::exec_step() {
 			regs.cheri[instr.rd()] = 0;
 			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
 			/*spandan--------------------*/
+
+#ifdef TESTRIG
+			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
+			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
+			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
+			rvfi.set_rs1_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rs1()])) );
+#endif
 			break;
 
 		case Opcode::SLTI:
@@ -249,6 +290,13 @@ void ISS::exec_step() {
 			regs.cheri[instr.rd()] = 0;
 			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
 			/*spandan--------------------*/
+
+#ifdef TESTRIG
+			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
+			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
+			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
+			rvfi.set_rs1_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rs1()])) );
+#endif
 			break;
 
 		case Opcode::SLTIU:
@@ -259,6 +307,13 @@ void ISS::exec_step() {
 			regs.cheri[instr.rd()] = 0;
 			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
 			/*spandan--------------------*/
+
+#ifdef TESTRIG
+			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
+			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
+			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
+			rvfi.set_rs1_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rs1()])) );
+#endif
 			break;
 
 		case Opcode::XORI:
@@ -269,6 +324,13 @@ void ISS::exec_step() {
 			regs.cheri[instr.rd()] = 0;
 			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
 			/*spandan--------------------*/
+
+#ifdef TESTRIG
+			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
+			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
+			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
+			rvfi.set_rs1_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rs1()])) );
+#endif
 			break;
 
 		case Opcode::ORI:
@@ -279,6 +341,13 @@ void ISS::exec_step() {
 			regs.cheri[instr.rd()] = 0;
 			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
 			/*spandan--------------------*/
+
+#ifdef TESTRIG
+			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
+			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
+			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
+			rvfi.set_rs1_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rs1()])) );
+#endif
 			break;
 
 		case Opcode::ANDI:
@@ -289,6 +358,13 @@ void ISS::exec_step() {
 			regs.cheri[instr.rd()] = 0;
 			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
 			/*spandan--------------------*/
+
+#ifdef TESTRIG
+			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
+			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
+			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
+			rvfi.set_rs1_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rs1()])) );
+#endif
 			break;
 
 		case Opcode::ADD:
@@ -299,6 +375,15 @@ void ISS::exec_step() {
 			regs.cheri[instr.rd()] = 0;
 			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
 			/*spandan--------------------*/
+
+#ifdef TESTRIG
+			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
+			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
+			rvfi.set_rs2_addr(static_cast<uint8_t>(instr.rs2()));
+			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
+			rvfi.set_rs1_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rs1()])) );
+			rvfi.set_rs2_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rs2()])) );
+#endif
 			break;
 
 		case Opcode::SUB:
@@ -309,6 +394,15 @@ void ISS::exec_step() {
 			regs.cheri[instr.rd()] = 0;
 			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
 			/*spandan--------------------*/
+
+#ifdef TESTRIG
+			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
+			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
+			rvfi.set_rs2_addr(static_cast<uint8_t>(instr.rs2()));
+			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
+			rvfi.set_rs1_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rs1()])) );
+			rvfi.set_rs2_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rs2()])) );
+#endif
 			break;
 
 /*spandan--------------------------------------------------------------------*/
@@ -320,6 +414,13 @@ void ISS::exec_step() {
 			regs.cheri[instr.rd()] = 0;
 			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
 			/*spandan--------------------*/
+
+#ifdef TESTRIG
+			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
+			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
+			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
+			rvfi.set_rs1_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rs1()])) );
+#endif
 			break;
 
 		case Opcode::CGETTYPE:
@@ -330,6 +431,13 @@ void ISS::exec_step() {
 			regs.cheri[instr.rd()] = 0;
 			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
 			/*spandan--------------------*/
+
+#ifdef TESTRIG
+			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
+			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
+			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
+			rvfi.set_rs1_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rs1()])) );
+#endif
 			break;
 
 		case Opcode::CGETBASE:
@@ -340,6 +448,13 @@ void ISS::exec_step() {
 			regs.cheri[instr.rd()] = 0;
 			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
 			/*spandan--------------------*/
+
+#ifdef TESTRIG
+			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
+			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
+			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
+			rvfi.set_rs1_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rs1()])) );
+#endif
 			break;
 
 		case Opcode::CGETLEN:
@@ -350,6 +465,13 @@ void ISS::exec_step() {
 			regs.cheri[instr.rd()] = 0;
 			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
 			/*spandan--------------------*/
+
+#ifdef TESTRIG
+			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
+			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
+			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
+			rvfi.set_rs1_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rs1()])) );
+#endif
 			break;
 
 		case Opcode::CGETTAG:
@@ -360,6 +482,13 @@ void ISS::exec_step() {
 			regs.cheri[instr.rd()] = 0;
 			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
 			/*spandan--------------------*/
+
+#ifdef TESTRIG
+			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
+			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
+			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
+			rvfi.set_rs1_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rs1()])) );
+#endif
 			break;
 
 		case Opcode::CGETSEALED: {
@@ -1075,18 +1204,7 @@ void ISS::exec_step() {
 			/*spandan--------------------*/
 			break;
 
-#ifndef PURE
-		case Opcode::AUIPC:
-			regs[instr.rd()] = last_pc + instr.U_imm();
-			/*spandan--------------------*/
-			//For RISC-V instruction, target register should not
-			//retain Capability properties 
-			regs.cheri[instr.rd()] = 0;
-			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
-			/*spandan--------------------*/
-			break;
-
-#else
+#ifdef PURE
 /*spandan-----------------------------------------------------*/
 		//identical to AUIPCC
 		case Opcode::AUIPC: { 
@@ -1105,23 +1223,21 @@ void ISS::exec_step() {
 			else regs.tags = SET_BIT( (regs.tags), (instr.rd()) );
 		} break;
 /*spandan-----------------------------------------------------*/
-#endif
 
-#ifndef PURE
-		case Opcode::JAL: {
-			auto link = pc;
-			pc = last_pc + instr.J_imm();
-			trap_check_pc_alignment();
-			regs[instr.rd()] = link;
+#else
+
+		case Opcode::AUIPC:
+			regs[instr.rd()] = last_pc + instr.U_imm();
 			/*spandan--------------------*/
 			//For RISC-V instruction, target register should not
 			//retain Capability properties 
 			regs.cheri[instr.rd()] = 0;
 			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
 			/*spandan--------------------*/
-		} break;
+			break;
+#endif
 
-#else
+#ifdef PURE
 /*spandan-----------------------------------------------------*/
 		case Opcode::JAL: {
 			Capability cd;
@@ -1148,13 +1264,12 @@ void ISS::exec_step() {
 			if (cd.tag) regs.tags = SET_BIT( (regs.tags), (instr.rd()) );
 			else regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
 		} break;
-/*spandan-----------------------------------------------------*/
-#endif
+/*spandan-----------------------------------------------------*/	
 
-#ifndef PURE
-		case Opcode::JALR: {
+#else
+		case Opcode::JAL: {
 			auto link = pc;
-			pc = (regs[instr.rs1()] + instr.I_imm()) & ~1;
+			pc = last_pc + instr.J_imm();
 			trap_check_pc_alignment();
 			regs[instr.rd()] = link;
 			/*spandan--------------------*/
@@ -1164,8 +1279,9 @@ void ISS::exec_step() {
 			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
 			/*spandan--------------------*/
 		} break;
+#endif
 
-#else
+#ifdef PURE
 /*spandan-----------------------------------------------------*/
 		case Opcode::JALR: {
 			Capability cs1, cd;
@@ -1206,6 +1322,20 @@ void ISS::exec_step() {
 			pc_tag = cs1.tag;
 		} break;
 /*spandan-----------------------------------------------------*/
+
+#else
+		case Opcode::JALR: {
+			auto link = pc;
+			pc = (regs[instr.rs1()] + instr.I_imm()) & ~1;
+			trap_check_pc_alignment();
+			regs[instr.rd()] = link;
+			/*spandan--------------------*/
+			//For RISC-V instruction, target register should not
+			//retain Capability properties 
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			/*spandan--------------------*/
+		} break;
 #endif
 
 /*spandan-----------------------------------------------------*/
@@ -3808,6 +3938,9 @@ void ISS::check_ltags_exceptions(uint32_t regnum, Capability cs1) {
 
 //Raise trap for instruction fetch
 void ISS::check_fetch_exceptions(uint32_t regnum, Capability cs) {
+#ifdef TESTRIG
+	//Send packet
+#else
 	uint32_t xtval_reg = replace_bits( (csrs.mtval.reg), CAP_ID_BOT, CAP_ID_TOP, regnum);
 	uint32_t cs_perms = BIT_SLICE( (cs.caps), CAP_PERM_TOP, CAP_PERM_BOT);
 	uint32_t cs_base = get_base((cs.addr), (cs.caps));
@@ -3840,6 +3973,7 @@ void ISS::check_fetch_exceptions(uint32_t regnum, Capability cs) {
 		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
 	}
 	else return;
+#endif
 }
 
 
