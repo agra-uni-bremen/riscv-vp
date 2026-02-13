@@ -33,7 +33,8 @@ const char *cherinames[] = {
     "ca6  (x16)", "ca7  (x17)", "cs2  (x18)", "cs3  (x19)", "cs4  (x20)", "cs5  (x21)", "cs6  (x22)", "cs7  (x23)",
     "cs8  (x24)", "cs9  (x25)", "cs10 (x26)", "cs11 (x27)", "ct3  (x28)", "ct4  (x29)", "ct5  (x30)", "ct6  (x31)",
 };
-
+RVFI_DII_exec_packet rvfi; //for collecting execution data
+//#define TESTRIG
 const char *tagname = "tag";
 /*spandan------------------------------------------------------------------------------------------------------*/
 
@@ -161,37 +162,48 @@ void ISS::exec_step() {
 	cs.addr = pc;
 	cs.caps = cpc;
 	cs.tag = pc_tag;
-
+	std::cout << " Running exec_step  " << std::endl;
+	static int run_count = 0; 
 #ifdef TESTRIG
-	uint64_t pc_before = static_cast<uint64_t>(pc);
-	rvfi.set_pc_before(pc_before); //Set pc_before
-	rvfi.set_trap_indicator(1); //RVFI: Set trap indicator before exception
-	check_fetch_exceptions(32, cs);
-	rvfi.set_trap_indicator(0); //RVFI: Unset trap indicator
+	//uint64_t pc_before = static_cast<uint64_t>(pc);
+//	rvfi.set_pc_before(pc_before); //Set pc_before
+//	rvfi.set_trap_indicator(1); //RVFI: Set trap indicator before exception
+	//check_fetch_exceptions(32, cs, &rvfi_dii_output);
+//	rvfi.set_trap_indicator(0); //RVFI: Unset trap indicator
 #else
-	check_fetch_exceptions(32, cs);
+	check_fetch_exceptions(32, cs, &rvfi_dii_output);
 #endif
 	/*spandan-----------------------*/
 
 #ifdef TESTRIG
-	rvfi.set_trap_indicator(1); //RVFI: Set trap indicator before exception
+//	rvfi.set_trap_indicator(1); //RVFI: Set trap indicator before exception
 	if ((pc & ~pc_alignment_mask()) != 0) {
 		//Send packet
 		throw std::runtime_error("PC Alignment Error");
 	}
-	rvfi.set_trap_indicator(0); //RVFI: Unset trap indicator
+//	rvfi.set_trap_indicator(0); //RVFI: Unset trap indicator
 #else
 	assert(((pc & ~pc_alignment_mask()) == 0) && "misaligned instruction");
 #endif
 
 	try {
-#ifdef TESTRIG
 		//Take instr from socket
-		rvfi.set_instr(instr.data()); //Set instruction word
-#else
+		//rvfi.set_instr(instr.data()); //Set instruction word
+
+		//pc = rvfi_dii_input.rvfi_dii_insn;
 		uint32_t mem_word = instr_mem->load_instr(pc);
-		instr = Instruction(mem_word);
-#endif
+		if (rvfi_instr_ready == true)
+		{
+			std::cout << " getting instruction from testrig:  " << std::endl;
+
+			instr = rvfi_dii_input.rvfi_dii_insn;
+			//rvfi_instr_ready = false;
+
+		}
+		else{
+			instr = Instruction(mem_word);
+		}
+
 	} catch (SimulationTrap &e) {
 #ifdef TESTRIG
 		//Send packet
@@ -218,7 +230,23 @@ void ISS::exec_step() {
             REQUIRE_ISA(C_ISA_EXT);
     } else {
 		op = instr.decode_normal(RV32);
+		std::cout << "value to pc " <<std::hex<< pc << std::endl;
+
+		rvfi_dii_output.rvfi_dii_insn = rvfi_dii_input.rvfi_dii_insn;                                           \
+		rvfi_dii_output.rvfi_dii_order = csrs.instret.reg;                                                  \
+		rvfi_dii_output.rvfi_dii_pc_rdata = pc;                                                                 \
+		rvfi_dii_output.rvfi_dii_rs1_data = regs[instr.rs1()];                                                  \
+		rvfi_dii_output.rvfi_dii_rs2_data = regs[instr.rs2()];                                                  \
+		rvfi_dii_output.rvfi_dii_rs1_addr = instr.rs1();                                                        \
+		rvfi_dii_output.rvfi_dii_rs2_addr = instr.rs2();
 		pc += 4;
+		run_count ++;
+		rvfi_dii_output.rvfi_dii_pc_wdata = pc;                                                                 \
+
+		std::cout << "value to pc " <<std::hex<< pc << std::endl;
+		std::cout << "value to run_count " << run_count << std::endl;
+
+
 #ifdef TESTRIG
 		uint64_t pc_after = static_cast<uint64_t>(pc);
 		rvfi.set_pc_after(pc_after); //Set pc_after
@@ -255,11 +283,49 @@ void ISS::exec_step() {
 		}
 		puts("");
 	}
+	//ToDo (Khushboo): this pc - 4 is wrong. Need to find to the bug 
+	switch (Opcode::getType(op)) {
 
+			case Opcode::Type::R:
+
+				rvfi_dii_output.rvfi_dii_rd_wdata = regs[instr.rd()];
+				rvfi_dii_output.rvfi_dii_rd_addr = instr.rd();
+				rvfi_dii_output.rvfi_dii_pc_wdata = pc - 4 ;
+				break;
+			case Opcode::Type::I:
+				
+				rvfi_dii_output.rvfi_dii_rd_wdata = regs[instr.rd()];
+				rvfi_dii_output.rvfi_dii_rd_addr = instr.rd();
+				rvfi_dii_output.rvfi_dii_pc_wdata = pc - 4;				
+				break;
+			case Opcode::Type::S:
+				rvfi_dii_output.rvfi_dii_pc_wdata = pc - 4 ;
+				break;
+			case Opcode::Type::B:
+
+				rvfi_dii_output.rvfi_dii_pc_wdata = pc - 4;
+			break;
+			case Opcode::Type::U:
+				rvfi_dii_output.rvfi_dii_rd_wdata = regs[instr.rd()];
+				rvfi_dii_output.rvfi_dii_rd_addr = instr.rd();
+				rvfi_dii_output.rvfi_dii_pc_wdata = pc - 4 ;
+				break;
+			case Opcode::Type::J:
+				rvfi_dii_output.rvfi_dii_rd_wdata = regs[instr.rd()];
+				rvfi_dii_output.rvfi_dii_rd_addr = instr.rd();
+				rvfi_dii_output.rvfi_dii_pc_wdata = pc - 4;
+				break;
+			default:
+				rvfi_dii_output.rvfi_dii_rd_wdata = regs[instr.rd()];
+				rvfi_dii_output.rvfi_dii_rd_addr = instr.rd();
+				rvfi_dii_output.rvfi_dii_pc_wdata = pc - 4 ;							
+				break;
+		}
 	switch (op) {
 		case Opcode::UNDEF:
 #ifdef TESTRIG
 			rvfi.set_trap_indicator(1); 
+			rvfi_dii_output.rvfi_dii_trap = 1;
 			//Send packet
 			throw std::runtime_error("Invalid Instruction Decode");
 #endif
@@ -280,10 +346,14 @@ void ISS::exec_step() {
 			/*spandan--------------------*/
 
 #ifdef TESTRIG
-			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
-			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
-			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
-			rvfi.set_rs1_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rs1()])) );
+			rvfi_dii_output.rvfi_dii_rd_addr = static_cast<uint8_t>(instr.rd());
+			rvfi_dii_output.rvfi_dii_rs1_addr = static_cast<uint8_t>(instr.rs1());
+			rvfi_dii_output.rvfi_dii_rd_wdata = static_cast<uint64_t>(regs[instr.rd()]);
+			rvfi_dii_output.rvfi_dii_rs1_data = static_cast<uint64_t>(regs[instr.rs1()]);
+		//	rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
+		//	rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
+		//	rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
+		//	rvfi.set_rs1_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rs1()])) );
 #endif
 			break;
 
@@ -297,10 +367,15 @@ void ISS::exec_step() {
 			/*spandan--------------------*/
 
 #ifdef TESTRIG
-			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
-			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
-			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
-			rvfi.set_rs1_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rs1()])) );
+			rvfi_dii_output.rvfi_dii_rd_addr = static_cast<uint8_t>(instr.rd());
+			rvfi_dii_output.rvfi_dii_rs1_addr = static_cast<uint8_t>(instr.rs1());
+			rvfi_dii_output.rvfi_dii_rd_wdata = static_cast<uint64_t>(regs[instr.rd()]);
+			rvfi_dii_output.rvfi_dii_rs1_data = static_cast<uint64_t>(regs[instr.rs1()]);
+		
+		//	rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
+		//	rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
+		//	rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
+		//	rvfi.set_rs1_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rs1()])) );
 #endif
 			break;
 
@@ -314,6 +389,11 @@ void ISS::exec_step() {
 			/*spandan--------------------*/
 
 #ifdef TESTRIG
+			rvfi_dii_output.rvfi_dii_rd_addr = static_cast<uint8_t>(instr.rd());
+			rvfi_dii_output.rvfi_dii_rs1_addr = static_cast<uint8_t>(instr.rs1());
+			rvfi_dii_output.rvfi_dii_rd_wdata = static_cast<uint64_t>(regs[instr.rd()]);
+			rvfi_dii_output.rvfi_dii_rs1_data = static_cast<uint64_t>(regs[instr.rs1()]);
+		
 			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
 			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
 			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
@@ -331,6 +411,11 @@ void ISS::exec_step() {
 			/*spandan--------------------*/
 
 #ifdef TESTRIG
+			rvfi_dii_output.rvfi_dii_rd_addr = static_cast<uint8_t>(instr.rd());
+			rvfi_dii_output.rvfi_dii_rs1_addr = static_cast<uint8_t>(instr.rs1());
+			rvfi_dii_output.rvfi_dii_rd_wdata = static_cast<uint64_t>(regs[instr.rd()]);
+			rvfi_dii_output.rvfi_dii_rs1_data = static_cast<uint64_t>(regs[instr.rs1()]);
+		
 			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
 			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
 			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
@@ -348,6 +433,11 @@ void ISS::exec_step() {
 			/*spandan--------------------*/
 
 #ifdef TESTRIG
+			rvfi_dii_output.rvfi_dii_rd_addr = static_cast<uint8_t>(instr.rd());
+			rvfi_dii_output.rvfi_dii_rs1_addr = static_cast<uint8_t>(instr.rs1());
+			rvfi_dii_output.rvfi_dii_rd_wdata = static_cast<uint64_t>(regs[instr.rd()]);
+			rvfi_dii_output.rvfi_dii_rs1_data = static_cast<uint64_t>(regs[instr.rs1()]);
+		
 			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
 			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
 			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
@@ -365,6 +455,11 @@ void ISS::exec_step() {
 			/*spandan--------------------*/
 
 #ifdef TESTRIG
+			rvfi_dii_output.rvfi_dii_rd_addr = static_cast<uint8_t>(instr.rd());
+			rvfi_dii_output.rvfi_dii_rs1_addr = static_cast<uint8_t>(instr.rs1());
+			rvfi_dii_output.rvfi_dii_rd_wdata = static_cast<uint64_t>(regs[instr.rd()]);
+			rvfi_dii_output.rvfi_dii_rs1_data = static_cast<uint64_t>(regs[instr.rs1()]);
+		
 			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
 			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
 			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
@@ -382,6 +477,14 @@ void ISS::exec_step() {
 			/*spandan--------------------*/
 
 #ifdef TESTRIG
+			rvfi_dii_output.rvfi_dii_rd_addr = static_cast<uint8_t>(instr.rd());
+			rvfi_dii_output.rvfi_dii_rs1_addr = static_cast<uint8_t>(instr.rs1());
+			rvfi_dii_output.rvfi_dii_rs2_addr = static_cast<uint8_t>(instr.rs2());
+			
+			rvfi_dii_output.rvfi_dii_rd_wdata = static_cast<uint64_t>(regs[instr.rd()]);
+			rvfi_dii_output.rvfi_dii_rs1_data = static_cast<uint64_t>(regs[instr.rs1()]);
+			rvfi_dii_output.rvfi_dii_rs2_data = static_cast<uint64_t>(regs[instr.rs2()]);
+			
 			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
 			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
 			rvfi.set_rs2_addr(static_cast<uint8_t>(instr.rs2()));
@@ -401,6 +504,14 @@ void ISS::exec_step() {
 			/*spandan--------------------*/
 
 #ifdef TESTRIG
+			rvfi_dii_output.rvfi_dii_rd_addr = static_cast<uint8_t>(instr.rd());
+			rvfi_dii_output.rvfi_dii_rs1_addr = static_cast<uint8_t>(instr.rs1());
+			rvfi_dii_output.rvfi_dii_rs2_addr = static_cast<uint8_t>(instr.rs2());
+			
+			rvfi_dii_output.rvfi_dii_rd_wdata = static_cast<uint64_t>(regs[instr.rd()]);
+			rvfi_dii_output.rvfi_dii_rs1_data = static_cast<uint64_t>(regs[instr.rs1()]);
+			rvfi_dii_output.rvfi_dii_rs2_data = static_cast<uint64_t>(regs[instr.rs2()]);
+			
 			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
 			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
 			rvfi.set_rs2_addr(static_cast<uint8_t>(instr.rs2()));
@@ -421,6 +532,12 @@ void ISS::exec_step() {
 			/*spandan--------------------*/
 
 #ifdef TESTRIG
+			rvfi_dii_output.rvfi_dii_rd_addr = static_cast<uint8_t>(instr.rd());
+			rvfi_dii_output.rvfi_dii_rs1_addr = static_cast<uint8_t>(instr.rs1());
+			
+			rvfi_dii_output.rvfi_dii_rd_wdata = static_cast<uint64_t>(regs[instr.rd()]);
+			rvfi_dii_output.rvfi_dii_rs1_data = static_cast<uint64_t>(regs[instr.rs1()]);
+			
 			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
 			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
 			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
@@ -438,6 +555,12 @@ void ISS::exec_step() {
 			/*spandan--------------------*/
 
 #ifdef TESTRIG
+			rvfi_dii_output.rvfi_dii_rd_addr = static_cast<uint8_t>(instr.rd());
+			rvfi_dii_output.rvfi_dii_rs1_addr = static_cast<uint8_t>(instr.rs1());
+			
+			rvfi_dii_output.rvfi_dii_rd_wdata = static_cast<uint64_t>(regs[instr.rd()]);
+			rvfi_dii_output.rvfi_dii_rs1_data = static_cast<uint64_t>(regs[instr.rs1()]);
+			
 			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
 			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
 			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
@@ -455,6 +578,12 @@ void ISS::exec_step() {
 			/*spandan--------------------*/
 
 #ifdef TESTRIG
+			rvfi_dii_output.rvfi_dii_rd_addr = static_cast<uint8_t>(instr.rd());
+			rvfi_dii_output.rvfi_dii_rs1_addr = static_cast<uint8_t>(instr.rs1());
+			
+			rvfi_dii_output.rvfi_dii_rd_wdata = static_cast<uint64_t>(regs[instr.rd()]);
+			rvfi_dii_output.rvfi_dii_rs1_data = static_cast<uint64_t>(regs[instr.rs1()]);
+			
 			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
 			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
 			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
@@ -472,6 +601,12 @@ void ISS::exec_step() {
 			/*spandan--------------------*/
 
 #ifdef TESTRIG
+			rvfi_dii_output.rvfi_dii_rd_addr = static_cast<uint8_t>(instr.rd());
+			rvfi_dii_output.rvfi_dii_rs1_addr = static_cast<uint8_t>(instr.rs1());
+			
+			rvfi_dii_output.rvfi_dii_rd_wdata = static_cast<uint64_t>(regs[instr.rd()]);
+			rvfi_dii_output.rvfi_dii_rs1_data = static_cast<uint64_t>(regs[instr.rs1()]);
+			
 			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
 			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
 			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
@@ -489,6 +624,12 @@ void ISS::exec_step() {
 			/*spandan--------------------*/
 
 #ifdef TESTRIG
+			rvfi_dii_output.rvfi_dii_rd_addr = static_cast<uint8_t>(instr.rd());
+			rvfi_dii_output.rvfi_dii_rs1_addr = static_cast<uint8_t>(instr.rs1());
+			
+			rvfi_dii_output.rvfi_dii_rd_wdata = static_cast<uint64_t>(regs[instr.rd()]);
+			rvfi_dii_output.rvfi_dii_rs1_data = static_cast<uint64_t>(regs[instr.rs1()]);
+			
 			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
 			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
 			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
@@ -508,6 +649,12 @@ void ISS::exec_step() {
 			/*spandan--------------------*/
 
 #ifdef TESTRIG
+			rvfi_dii_output.rvfi_dii_rd_addr = static_cast<uint8_t>(instr.rd());
+			rvfi_dii_output.rvfi_dii_rs1_addr = static_cast<uint8_t>(instr.rs1());
+			
+			rvfi_dii_output.rvfi_dii_rd_wdata = static_cast<uint64_t>(regs[instr.rd()]);
+			rvfi_dii_output.rvfi_dii_rs1_data = static_cast<uint64_t>(regs[instr.rs1()]);
+			
 			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
 			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
 			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
@@ -527,6 +674,12 @@ void ISS::exec_step() {
 			/*spandan--------------------*/
 
 #ifdef TESTRIG
+			rvfi_dii_output.rvfi_dii_rd_addr = static_cast<uint8_t>(instr.rd());
+			rvfi_dii_output.rvfi_dii_rs1_addr = static_cast<uint8_t>(instr.rs1());
+			
+			rvfi_dii_output.rvfi_dii_rd_wdata = static_cast<uint64_t>(regs[instr.rd()]);
+			rvfi_dii_output.rvfi_dii_rs1_data = static_cast<uint64_t>(regs[instr.rs1()]);
+			
 			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
 			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
 			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
@@ -544,6 +697,12 @@ void ISS::exec_step() {
 			/*spandan--------------------*/
 
 #ifdef TESTRIG
+			rvfi_dii_output.rvfi_dii_rd_addr = static_cast<uint8_t>(instr.rd());
+			rvfi_dii_output.rvfi_dii_rs1_addr = static_cast<uint8_t>(instr.rs1());
+			
+			rvfi_dii_output.rvfi_dii_rd_wdata = static_cast<uint64_t>(regs[instr.rd()]);
+			rvfi_dii_output.rvfi_dii_rs1_data = static_cast<uint64_t>(regs[instr.rs1()]);
+			
 			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
 			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
 			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
@@ -561,6 +720,12 @@ void ISS::exec_step() {
 			/*spandan--------------------*/
 
 #ifdef TESTRIG
+			rvfi_dii_output.rvfi_dii_rd_addr = static_cast<uint8_t>(instr.rd());
+			rvfi_dii_output.rvfi_dii_rs1_addr = static_cast<uint8_t>(instr.rs1());
+			
+			rvfi_dii_output.rvfi_dii_rd_wdata = static_cast<uint64_t>(regs[instr.rd()]);
+			rvfi_dii_output.rvfi_dii_rs1_data = static_cast<uint64_t>(regs[instr.rs1()]);
+			
 			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
 			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
 			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
@@ -578,6 +743,12 @@ void ISS::exec_step() {
 			/*spandan--------------------*/
 
 #ifdef TESTRIG
+			rvfi_dii_output.rvfi_dii_rd_addr = static_cast<uint8_t>(instr.rd());
+			rvfi_dii_output.rvfi_dii_rs1_addr = static_cast<uint8_t>(instr.rs1());
+			
+			rvfi_dii_output.rvfi_dii_rd_wdata = static_cast<uint64_t>(regs[instr.rd()]);
+			rvfi_dii_output.rvfi_dii_rs1_data = static_cast<uint64_t>(regs[instr.rs1()]);
+			
 			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
 			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
 			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
@@ -807,6 +978,12 @@ void ISS::exec_step() {
 			regs.cheri[instr.rd()] = cs1.caps;
 
 #ifdef TESTRIG
+			rvfi_dii_output.rvfi_dii_rd_addr = static_cast<uint8_t>(instr.rd());
+			rvfi_dii_output.rvfi_dii_rs1_addr = static_cast<uint8_t>(instr.rs1());
+			
+			rvfi_dii_output.rvfi_dii_rd_wdata = static_cast<uint64_t>(regs[instr.rd()]);
+			rvfi_dii_output.rvfi_dii_rs1_data = static_cast<uint64_t>(regs[instr.rs1()]);
+			
 			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
 			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
 			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
@@ -932,6 +1109,12 @@ void ISS::exec_step() {
 			regs.cheri[instr.rd()] = final.cd.caps;
 
 #ifdef TESTRIG
+			rvfi_dii_output.rvfi_dii_rd_addr = static_cast<uint8_t>(instr.rd());
+			rvfi_dii_output.rvfi_dii_rs1_addr = static_cast<uint8_t>(instr.rs1());
+			
+			rvfi_dii_output.rvfi_dii_rd_wdata = static_cast<uint64_t>(regs[instr.rd()]);
+			rvfi_dii_output.rvfi_dii_rs1_data = static_cast<uint64_t>(regs[instr.rs1()]);
+			
 			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
 			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
 			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
@@ -1110,6 +1293,12 @@ void ISS::exec_step() {
 			regs.cheri[instr.rd()] = cs1_caps;
 
 #ifdef TESTRIG
+			rvfi_dii_output.rvfi_dii_rd_addr = static_cast<uint8_t>(instr.rd());
+			rvfi_dii_output.rvfi_dii_rs1_addr = static_cast<uint8_t>(instr.rs1());
+			
+			rvfi_dii_output.rvfi_dii_rd_wdata = static_cast<uint64_t>(regs[instr.rd()]);
+			rvfi_dii_output.rvfi_dii_rs1_data = static_cast<uint64_t>(regs[instr.rs1()]);
+			
 			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
 			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
 			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
@@ -1124,6 +1313,12 @@ void ISS::exec_step() {
 			regs.cheri[instr.rd()] = regs.cheri[instr.rs1()];
 
 #ifdef TESTRIG
+			rvfi_dii_output.rvfi_dii_rd_addr = static_cast<uint8_t>(instr.rd());
+			rvfi_dii_output.rvfi_dii_rs1_addr = static_cast<uint8_t>(instr.rs1());
+			
+			rvfi_dii_output.rvfi_dii_rd_wdata = static_cast<uint64_t>(regs[instr.rd()]);
+			rvfi_dii_output.rvfi_dii_rs1_data = static_cast<uint64_t>(regs[instr.rs1()]);
+			
 			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
 			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
 			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
@@ -1249,6 +1444,12 @@ void ISS::exec_step() {
 			}
 
 #ifdef TESTRIG
+			rvfi_dii_output.rvfi_dii_rd_addr = static_cast<uint8_t>(instr.rd());
+			rvfi_dii_output.rvfi_dii_rs1_addr = static_cast<uint8_t>(instr.rs1());
+			
+			rvfi_dii_output.rvfi_dii_rd_wdata = static_cast<uint64_t>(regs[instr.rd()]);
+			rvfi_dii_output.rvfi_dii_rs1_data = static_cast<uint64_t>(regs[instr.rs1()]);
+			
 			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
 			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
 			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
@@ -1279,6 +1480,12 @@ void ISS::exec_step() {
 			/*spandan--------------------*/
 
 #ifdef TESTRIG
+			rvfi_dii_output.rvfi_dii_rd_addr = static_cast<uint8_t>(instr.rd());
+			rvfi_dii_output.rvfi_dii_rs1_addr = static_cast<uint8_t>(instr.rs1());
+			
+			rvfi_dii_output.rvfi_dii_rd_wdata = static_cast<uint64_t>(regs[instr.rd()]);
+			rvfi_dii_output.rvfi_dii_rs1_data = static_cast<uint64_t>(regs[instr.rs1()]);
+			
 			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
 			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
 			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
@@ -1309,6 +1516,12 @@ void ISS::exec_step() {
 			/*spandan--------------------*/
 
 #ifdef TESTRIG
+			rvfi_dii_output.rvfi_dii_rd_addr = static_cast<uint8_t>(instr.rd());
+			rvfi_dii_output.rvfi_dii_rs1_addr = static_cast<uint8_t>(instr.rs1());
+			
+			rvfi_dii_output.rvfi_dii_rd_wdata = static_cast<uint64_t>(regs[instr.rd()]);
+			rvfi_dii_output.rvfi_dii_rs1_data = static_cast<uint64_t>(regs[instr.rs1()]);
+			
 			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
 			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
 			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
@@ -1479,6 +1692,12 @@ void ISS::exec_step() {
 			/*spandan--------------------*/
 
 #ifdef TESTRIG
+			rvfi_dii_output.rvfi_dii_rd_addr = static_cast<uint8_t>(instr.rd());
+			rvfi_dii_output.rvfi_dii_rs1_addr = static_cast<uint8_t>(instr.rs1());
+			
+			rvfi_dii_output.rvfi_dii_rd_wdata = static_cast<uint64_t>(regs[instr.rd()]);
+			rvfi_dii_output.rvfi_dii_rs1_data = static_cast<uint64_t>(regs[instr.rs1()]);
+			
 			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
 			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
 			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
@@ -1496,6 +1715,12 @@ void ISS::exec_step() {
 			/*spandan--------------------*/
 
 #ifdef TESTRIG
+			rvfi_dii_output.rvfi_dii_rd_addr = static_cast<uint8_t>(instr.rd());
+			rvfi_dii_output.rvfi_dii_rs1_addr = static_cast<uint8_t>(instr.rs1());
+			
+			rvfi_dii_output.rvfi_dii_rd_wdata = static_cast<uint64_t>(regs[instr.rd()]);
+			rvfi_dii_output.rvfi_dii_rs1_data = static_cast<uint64_t>(regs[instr.rs1()]);
+			
 			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
 			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
 			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
@@ -1513,6 +1738,12 @@ void ISS::exec_step() {
 			/*spandan--------------------*/
 
 #ifdef TESTRIG
+			rvfi_dii_output.rvfi_dii_rd_addr = static_cast<uint8_t>(instr.rd());
+			rvfi_dii_output.rvfi_dii_rs1_addr = static_cast<uint8_t>(instr.rs1());
+			
+			rvfi_dii_output.rvfi_dii_rd_wdata = static_cast<uint64_t>(regs[instr.rd()]);
+			rvfi_dii_output.rvfi_dii_rs1_data = static_cast<uint64_t>(regs[instr.rs1()]);
+			
 			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
 			rvfi.set_rs1_addr(static_cast<uint8_t>(instr.rs1()));
 			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
@@ -1530,6 +1761,10 @@ void ISS::exec_step() {
 			/*spandan--------------------*/
 
 #ifdef TESTRIG
+			rvfi_dii_output.rvfi_dii_rd_addr = static_cast<uint8_t>(instr.rd());
+			
+			rvfi_dii_output.rvfi_dii_rd_wdata = static_cast<uint64_t>(regs[instr.rd()]);
+			
 			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
 			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
 #endif
@@ -1544,7 +1779,7 @@ void ISS::exec_step() {
 			cd.addr = last_pc;
 			cd.caps = cpc;
 			cd.tag = pc_tag;
-			int32_t offset = (instr.U_imm()) << 12;
+			int32_t offset = instr.U_imm();
 
 			bool fast_rep_check = set_offset(cd, offset, false);
 			regs[instr.rd()] = static_cast<uint32_t>(static_cast<int64_t>(cd.addr) + offset);
@@ -1588,7 +1823,7 @@ void ISS::exec_step() {
 #ifdef TESTRIG
 			rvfi.set_trap_indicator(1); //Set trap indicator before exception check
 #endif
-			check_jal_exceptions(32, cd, offset);
+			check_jal_exceptions(32, cd, offset, &rvfi_dii_output);
 			pc = static_cast<uint32_t>(static_cast<int64_t>(last_pc) + offset);
 			trap_check_pc_alignment();
 #ifdef TESTRIG
@@ -1640,17 +1875,19 @@ void ISS::exec_step() {
 			uint8_t cs1_otype = BIT_SLICE( (cs1.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT);
 
 			trap_check_pc_alignment();
-			check_jalr_exceptions((RS1), cs1, offset);
+			check_jalr_exceptions((RS1), cs1, offset, &rvfi_dii_output);
 
 			bool fast_rep_check;
 			cd.addr = last_pc;
 			cd.caps = clink;
 			uint8_t cd_otype = BIT_SLICE((cd.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT); 
 			
-			assert( (cd_otype == Unsealed) && "Link capability should always be unsealed" );
 			int64_t pc_offset = (int64_t)link - last_pc;
 			fast_rep_check = set_offset(cd, pc_offset, false);
 			assert( (fast_rep_check) && "Link capability should always be representable" );
+			assert( (cd_otype == Unsealed) && "Link capability should always be unsealed" );
+
+
 			cd.addr = link;
 			
 			regs[instr.rd()] = (cd.addr);
@@ -1695,17 +1932,19 @@ void ISS::exec_step() {
 			uint8_t cs1_otype = BIT_SLICE( (cs1.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT);
 
 			trap_check_pc_alignment();
-			check_jalr_exceptions((RS1), cs1, 0);
+			check_jalr_exceptions((RS1), cs1, 0, &rvfi_dii_output);
 
 			bool fast_rep_check;
 			cd.addr = last_pc;
 			cd.caps = clink;
 			uint8_t cd_otype = BIT_SLICE((cd.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT); 
 			
-			assert( (cd_otype == Unsealed) && "Link capability should always be unsealed" );
 			int64_t pc_offset = (int64_t)link - last_pc;
 			fast_rep_check = set_offset(cd, pc_offset, false);
 			assert( (fast_rep_check) && "Link capability should always be representable" );
+			assert( (cd_otype == Unsealed) && "Link capability should always be unsealed" );
+
+
 			cd.addr = link;
 			
 			regs[instr.rd()] = (cd.addr);
@@ -1734,7 +1973,7 @@ void ISS::exec_step() {
 			int32_t offset = regs[instr.rs1()];
 
 			//If PCC raises exception with offset rs1
-			check_jalr_exceptions(32, cs1, offset);
+			check_jalr_exceptions(32, cs1, offset, &rvfi_dii_output);
 			pc = static_cast<uint32_t>(static_cast<int64_t>(link_base) + offset) & ~1;
 			trap_check_pc_alignment();
 			
@@ -1758,7 +1997,7 @@ void ISS::exec_step() {
 			cs2.caps = regs.cheri[instr.rs2()];
 			cs2.tag = (BIT_SINGLE( (regs.tags), (instr.rs2()) ) > 0);
 
-			check_invoke_exceptions((RS1), (RS2), cs1, cs2);
+			check_invoke_exceptions((RS1), (RS2), cs1, cs2, &rvfi_dii_output);
 			pc = (cs1.addr) & ~1;
 			trap_check_pc_alignment();
 
@@ -1768,6 +2007,10 @@ void ISS::exec_step() {
 			else regs.tags = UNSET_BIT( (regs.tags), 31 );
 
 			cpc = replace_bits((cs1.caps), CAP_OTYPE_BOT, CAP_OTYPE_TOP, Unsealed);
+			
+			rvfi_dii_output.rvfi_dii_rd_addr = 31;
+			rvfi_dii_output.rvfi_dii_rd_wdata = regs[31];
+			rvfi_dii_output.rvfi_dii_pc_wdata = pc;
 			pc_tag = cs1.tag;
 		} break;
 
@@ -1785,9 +2028,14 @@ void ISS::exec_step() {
 			cs2.tag = ( BIT_SINGLE( (regs.tags), (instr.rs2()) ) > 0 );
 
 			int32_t imm = (instr.S_imm());
-			check_csc_exceptions( (RS1), (RS2), cs1, cs2, imm);
+			check_csc_exceptions( (RS1), (RS2), cs1, cs2, imm, &rvfi_dii_output);
 			str_addr = static_cast<uint64_t>(static_cast<int64_t>(cs1.addr) + imm);
 			//memory alignment exceptions are handled in dmi
+			rvfi_dii_output.rvfi_dii_mem_addr = str_addr;
+			rvfi_dii_output.rvfi_dii_mem_wmask = (1ULL << (8)) - 1;
+				
+			rvfi_dii_output.rvfi_dii_mem_wdata = regs[instr.rs2()] & ((1ULL << (4 * 8)) - 1);
+			
 			mem->store_capability(str_addr, cs2);
 		} break;
 
@@ -1803,9 +2051,13 @@ void ISS::exec_step() {
 			cs2.caps = regs.cheri[instr.rs2()];
 			cs2.tag = ( BIT_SINGLE( (regs.tags), (instr.rs2()) ) > 0 );
 
-			check_csc_exceptions( (RS1), (RS2), cs1, cs2, 0);
+			check_csc_exceptions( (RS1), (RS2), cs1, cs2, 0, &rvfi_dii_output);
 			str_addr = static_cast<uint64_t>(cs1.addr);
 			//memory alignment exceptions are handled in dmi
+			rvfi_dii_output.rvfi_dii_mem_addr = str_addr;
+			rvfi_dii_output.rvfi_dii_mem_wmask = (1ULL << (4)) - 1;
+			rvfi_dii_output.rvfi_dii_mem_wdata = regs[instr.rs2()] & ((1ULL << (4 * 8)) - 1);
+			
 			mem->store_capability(str_addr, cs2);
 		} break;
 
@@ -1821,9 +2073,12 @@ void ISS::exec_step() {
 			cs2.caps = regs.cheri[instr.rs2()];
 			cs2.tag = ( BIT_SINGLE( (regs.tags), (instr.rs2()) ) > 0 );
 
-			int32_t imm = regs[instr.rs1()];
-			check_csc_exceptions( 33, (RS2), cs1, cs2, imm);
+			uint32_t imm = static_cast<uint32_t>(regs[instr.rs1()]);
+			check_csc_exceptions( 33, (RS2), cs1, cs2, imm, &rvfi_dii_output );
 			str_addr = static_cast<uint64_t>(static_cast<int64_t>(cs1.addr) + imm);
+			rvfi_dii_output.rvfi_dii_mem_addr = str_addr;
+			rvfi_dii_output.rvfi_dii_mem_wmask = (1ULL << (4)) - 1;
+			rvfi_dii_output.rvfi_dii_mem_wdata = regs[instr.rs2()] & ((1ULL << (4 * 8)) - 1);
 			//memory alignment exceptions are handled in dmi
 			mem->store_capability(str_addr, cs2);
 		} break;
@@ -1835,7 +2090,10 @@ void ISS::exec_step() {
 			cs1.caps = regs.cheri[instr.rs1()];
 			cs1.tag = ( BIT_SINGLE( (regs.tags), (instr.rs1()) ) > 0 );
 			
-			check_datastore_exceptions( (RS1), cs1, 1, 0);
+			check_datastore_exceptions( (RS1), cs1, 1, 0, &rvfi_dii_output);
+			rvfi_dii_output.rvfi_dii_mem_addr = cs1.addr;
+			rvfi_dii_output.rvfi_dii_mem_wmask = (1ULL << (1)) - 1;
+			rvfi_dii_output.rvfi_dii_mem_wdata = regs[instr.rs2()] & ((1ULL << (1 * 8)) - 1);
 			mem->store_byte((cs1.addr), regs[instr.rs2()]);
 		} break;
 
@@ -1846,8 +2104,11 @@ void ISS::exec_step() {
 			cs1.caps = regs.cheri[instr.rs1()];
 			cs1.tag = ( BIT_SINGLE( (regs.tags), (instr.rs1()) ) > 0 );
 			
-			check_datastore_exceptions( (RS1), cs1, 2, 0);
+			check_datastore_exceptions( (RS1), cs1, 2, 0, &rvfi_dii_output);
 			trap_check_addr_alignment<2, false>(cs1.addr);
+			rvfi_dii_output.rvfi_dii_mem_addr = cs1.addr;
+			rvfi_dii_output.rvfi_dii_mem_wmask = (1ULL << (2)) - 1;
+			rvfi_dii_output.rvfi_dii_mem_wdata = regs[instr.rs2()] & ((1ULL << (2 * 8)) - 1);
 			mem->store_half((cs1.addr), regs[instr.rs2()]);
 		} break;
 
@@ -1858,8 +2119,11 @@ void ISS::exec_step() {
 			cs1.caps = regs.cheri[instr.rs1()];
 			cs1.tag = ( BIT_SINGLE( (regs.tags), (instr.rs1()) ) > 0 );
 			
-			check_datastore_exceptions( (RS1), cs1, 4, 0);
+			check_datastore_exceptions( (RS1), cs1, 4, 0, &rvfi_dii_output);
 			trap_check_addr_alignment<4, false>(cs1.addr);
+			rvfi_dii_output.rvfi_dii_mem_addr = cs1.addr;
+			rvfi_dii_output.rvfi_dii_mem_wmask = (1ULL << (4)) - 1;
+			rvfi_dii_output.rvfi_dii_mem_wdata = regs[instr.rs2()] & ((1ULL << (4 * 8)) - 1);
 			mem->store_word((cs1.addr), regs[instr.rs2()]);
 		} break;
 
@@ -1869,10 +2133,14 @@ void ISS::exec_step() {
 			cs1.addr = pre_ddc;
 			cs1.caps = cpre_ddc;
 			cs1.tag = pre_ddc_tag;
-			int32_t imm = regs[instr.rs1()];
+			uint32_t imm = static_cast<uint32_t>(regs[instr.rs1()]);
 			
-			check_datastore_exceptions( 33, cs1, 1, imm );
+			check_datastore_exceptions( 33, cs1, 1, imm, &rvfi_dii_output );
 			uint64_t str_addr = static_cast<uint64_t>(static_cast<int64_t>(cs1.addr) + imm);
+			rvfi_dii_output.rvfi_dii_mem_addr = str_addr;
+			rvfi_dii_output.rvfi_dii_mem_wmask = (1ULL << (1)) - 1;
+			rvfi_dii_output.rvfi_dii_mem_wdata = regs[instr.rs2()] & ((1ULL << (1 * 8)) - 1);
+			
 			mem->store_byte(str_addr, regs[instr.rs2()]);
 		} break;
 
@@ -1882,11 +2150,16 @@ void ISS::exec_step() {
 			cs1.addr = pre_ddc;
 			cs1.caps = cpre_ddc;
 			cs1.tag = pre_ddc_tag;
-			int32_t imm = regs[instr.rs1()];
+			uint32_t imm = static_cast<uint32_t>(regs[instr.rs1()]);
 			
-			check_datastore_exceptions( 33, cs1, 2, imm );
+			check_datastore_exceptions( 33, cs1, 2, imm, &rvfi_dii_output );
 			uint64_t str_addr = static_cast<uint64_t>(static_cast<int64_t>(cs1.addr) + imm);
 			trap_check_addr_alignment<2, false>(cs1.addr);
+			rvfi_dii_output.rvfi_dii_mem_addr = str_addr;
+			rvfi_dii_output.rvfi_dii_mem_wmask = (1ULL << (2)) - 1;
+			
+			rvfi_dii_output.rvfi_dii_mem_wdata = regs[instr.rs2()] & ((1ULL << (2 * 8)) - 1);
+			
 			mem->store_half(str_addr, regs[instr.rs2()]);
 		} break;
 
@@ -1896,29 +2169,77 @@ void ISS::exec_step() {
 			cs1.addr = pre_ddc;
 			cs1.caps = cpre_ddc;
 			cs1.tag = pre_ddc_tag;
-			int32_t imm = regs[instr.rs1()];
+			uint32_t imm = static_cast<uint32_t>(regs[instr.rs1()]);
 			
-			check_datastore_exceptions( 33, cs1, 4, imm );
+			check_datastore_exceptions( 33, cs1, 4, imm , &rvfi_dii_output);
 			uint64_t str_addr = static_cast<uint64_t>(static_cast<int64_t>(cs1.addr) + imm);
 			trap_check_addr_alignment<4, false>(cs1.addr);
+			rvfi_dii_output.rvfi_dii_mem_addr = str_addr;
+			rvfi_dii_output.rvfi_dii_mem_wmask = (1ULL << (4)) - 1;
+			
+			rvfi_dii_output.rvfi_dii_mem_wdata = regs[instr.rs2()] & ((1ULL << (4 * 8)) - 1);
+			
 			mem->store_word(str_addr, regs[instr.rs2()]);
 		} break;
 /*spandan-----------------------------------------------------*/
 
 		case Opcode::SB: {
+			Capability cs1;
+
 			uint32_t addr = regs[instr.rs1()] + instr.S_imm();
+
+			cs1.addr = pre_ddc;
+			cs1.caps = cpre_ddc;
+			cs1.tag = pre_ddc_tag;
+			int64_t offset = static_cast<int64_t>(addr) - static_cast<int64_t>(cs1.addr);
+
+			check_datastore_exceptions( 33, cs1, 1, offset , &rvfi_dii_output);
+
+#ifdef TESTRIG
+		//	if (addr >= 0x80000000) {addr -= 0x80000000; set_addr = true;}
+#endif
+			rvfi_dii_output.rvfi_dii_mem_addr = addr;
+			rvfi_dii_output.rvfi_dii_mem_wmask = (1ULL << (1)) - 1;
+			rvfi_dii_output.rvfi_dii_mem_wdata = regs[instr.rs2()] & ((1ULL << (1 * 8)) - 1);
+			
 			mem->store_byte(addr, regs[instr.rs2()]);
 		} break;
 
 		case Opcode::SH: {
+			Capability cs1;
+
 			uint32_t addr = regs[instr.rs1()] + instr.S_imm();
+
+			cs1.addr = pre_ddc;
+			cs1.caps = cpre_ddc;
+			cs1.tag = pre_ddc_tag;
+			int64_t offset = static_cast<int64_t>(addr) - static_cast<int64_t>(cs1.addr);
+
+			check_datastore_exceptions( 33, cs1, 2, offset, &rvfi_dii_output );
 			trap_check_addr_alignment<2, false>(addr);
+			rvfi_dii_output.rvfi_dii_mem_addr = addr;
+			rvfi_dii_output.rvfi_dii_mem_wmask = (1ULL << (2)) - 1;
+			rvfi_dii_output.rvfi_dii_mem_wdata = regs[instr.rs2()] & ((1ULL << (2 * 8)) - 1);
+			
 			mem->store_half(addr, regs[instr.rs2()]);
 		} break;
 
 		case Opcode::SW: {
+			Capability cs1;
+
 			uint32_t addr = regs[instr.rs1()] + instr.S_imm();
+
+			cs1.addr = pre_ddc;
+			cs1.caps = cpre_ddc;
+			cs1.tag = pre_ddc_tag;
+			int64_t offset = static_cast<int64_t>(addr) - static_cast<int64_t>(cs1.addr);
+
+			check_datastore_exceptions( 33, cs1, 4, offset, &rvfi_dii_output );
 			trap_check_addr_alignment<4, false>(addr);
+			rvfi_dii_output.rvfi_dii_mem_addr = addr;
+			rvfi_dii_output.rvfi_dii_mem_wmask = (1ULL << (4)) - 1;
+			rvfi_dii_output.rvfi_dii_mem_wdata = regs[instr.rs2()] & ((1ULL << (4 * 8)) - 1);
+			
 			mem->store_word(addr, regs[instr.rs2()]);
 		} break;
 
@@ -1930,7 +2251,7 @@ void ISS::exec_step() {
 			cs1.caps = regs.cheri[instr.rs1()];
 			cs1.tag = ( BIT_SINGLE( (regs.tags), (instr.rs1()) ) > 0 );
 
-			check_ltags_exceptions( (RS1), cs1 );
+			check_ltags_exceptions( (RS1), cs1 , &rvfi_dii_output);
 			//memory alignment exceptions are handled in dmi
 			uint32_t tags = mem->load_tags(cs1.addr);
 
@@ -1954,11 +2275,13 @@ void ISS::exec_step() {
 			uint32_t cs1_perms = BIT_SLICE( (cs1.caps), CAP_PERM_TOP, CAP_PERM_BOT);
 			int32_t imm = (instr.I_imm());
 
-			check_clc_exceptions( (RS1), cs1, imm);
+			check_clc_exceptions( (RS1), cs1, imm, &rvfi_dii_output);
 			ld_addr = static_cast<uint64_t>(static_cast<int64_t>(cs1.addr) + imm);
 			//memory alignment exceptions are handled in dmi
 			cd = mem->load_capability(ld_addr);
-
+			rvfi_dii_output.rvfi_dii_mem_addr = cs1.addr;
+			rvfi_dii_output.rvfi_dii_mem_rdata = cd.addr;
+			rvfi_dii_output.rvfi_dii_mem_rmask = (1ULL << (8)) - 1;
 			if (BIT_SINGLE(cs1_perms, PERMIT_LOAD_CAP) == 0) cd.tag = false;
 			regs[instr.rd()] = cd.addr;
 			regs.cheri[instr.rd()] = cd.caps;
@@ -1975,11 +2298,14 @@ void ISS::exec_step() {
 			cs1.tag = ( BIT_SINGLE( (regs.tags), (instr.rs1()) ) > 0 );
 			uint32_t cs1_perms = BIT_SLICE( (cs1.caps), CAP_PERM_TOP, CAP_PERM_BOT);
 
-			check_clc_exceptions( (RS1), cs1, 0);
+			check_clc_exceptions( (RS1), cs1, 0, &rvfi_dii_output);
 			ld_addr = static_cast<uint64_t>(cs1.addr);
 			//memory alignment exceptions are handled in dmi
 			cd = mem->load_capability(ld_addr);
-
+			
+			rvfi_dii_output.rvfi_dii_mem_addr = cs1.addr;
+			rvfi_dii_output.rvfi_dii_mem_rdata = cd.addr;
+			rvfi_dii_output.rvfi_dii_mem_rmask = (1ULL << (8)) - 1;
 			if (BIT_SINGLE(cs1_perms, PERMIT_LOAD_CAP) == 0) cd.tag = false;
 			regs[instr.rd()] = cd.addr;
 			regs.cheri[instr.rd()] = cd.caps;
@@ -1995,12 +2321,16 @@ void ISS::exec_step() {
 			cs1.caps = cpre_ddc;
 			cs1.tag = pre_ddc_tag;
 			uint32_t cs1_perms = BIT_SLICE( (cs1.caps), CAP_PERM_TOP, CAP_PERM_BOT);
-			int32_t imm = regs[instr.rs1()];
+			uint32_t imm = static_cast<uint32_t>(regs[instr.rs1()]);
 
-			check_clc_exceptions( 33, cs1, imm);
+			check_clc_exceptions( 33, cs1, imm, &rvfi_dii_output );
 			ld_addr = static_cast<uint64_t>(static_cast<int64_t>(cs1.addr) + imm);
 			//memory alignment exceptions are handled in dmi
 			cd = mem->load_capability(ld_addr);
+			
+			rvfi_dii_output.rvfi_dii_mem_addr = cs1.addr;
+			rvfi_dii_output.rvfi_dii_mem_rdata = cd.addr;
+			rvfi_dii_output.rvfi_dii_mem_rmask = (1ULL << (8)) - 1;
 
 			if (BIT_SINGLE(cs1_perms, PERMIT_LOAD_CAP) == 0) cd.tag = false;
 			regs[instr.rd()] = cd.addr;
@@ -2016,9 +2346,13 @@ void ISS::exec_step() {
 			cs1.caps = regs.cheri[instr.rs1()];
 			cs1.tag = ( BIT_SINGLE( (regs.tags), (instr.rs1()) ) > 0 );
 			
-			check_dataload_exceptions( (RS1), cs1, 1, 0 );
+			check_dataload_exceptions( (RS1), cs1, 1, 0, &rvfi_dii_output);
 
 			regs[instr.rd()] = mem->load_byte(cs1.addr);
+			
+			rvfi_dii_output.rvfi_dii_mem_addr = cs1.addr;
+			rvfi_dii_output.rvfi_dii_mem_rdata = regs[instr.rd()];
+			rvfi_dii_output.rvfi_dii_mem_rmask = (1ULL << (1)) - 1;
 			//Not sure if needed
 			regs.cheri[instr.rd()] = 0;
 			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
@@ -2031,10 +2365,14 @@ void ISS::exec_step() {
 			cs1.caps = regs.cheri[instr.rs1()];
 			cs1.tag = ( BIT_SINGLE( (regs.tags), (instr.rs1()) ) > 0 );
 			
-			check_dataload_exceptions( (RS1), cs1, 2, 0 );
+			check_dataload_exceptions( (RS1), cs1, 2, 0, &rvfi_dii_output);
 			trap_check_addr_alignment<2, true>(cs1.addr);
 
 			regs[instr.rd()] = mem->load_half(cs1.addr);
+			
+			rvfi_dii_output.rvfi_dii_mem_addr = cs1.addr;
+			rvfi_dii_output.rvfi_dii_mem_rdata = regs[instr.rd()];
+			rvfi_dii_output.rvfi_dii_mem_rmask = (1ULL << (2)) - 1;
 			//Not sure if needed
 			regs.cheri[instr.rd()] = 0;
 			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
@@ -2047,10 +2385,14 @@ void ISS::exec_step() {
 			cs1.caps = regs.cheri[instr.rs1()];
 			cs1.tag = ( BIT_SINGLE( (regs.tags), (instr.rs1()) ) > 0 );
 			
-			check_dataload_exceptions( (RS1), cs1, 4, 0 );
+			check_dataload_exceptions( (RS1), cs1, 4, 0, &rvfi_dii_output);
 			trap_check_addr_alignment<4, true>(cs1.addr);
 
 			regs[instr.rd()] = mem->load_word(cs1.addr);
+
+			rvfi_dii_output.rvfi_dii_mem_addr = cs1.addr;
+			rvfi_dii_output.rvfi_dii_mem_rdata = regs[instr.rd()];
+			rvfi_dii_output.rvfi_dii_mem_rmask = (1ULL << (4)) - 1;
 			//Not sure if needed
 			regs.cheri[instr.rd()] = 0;
 			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
@@ -2063,9 +2405,14 @@ void ISS::exec_step() {
 			cs1.caps = regs.cheri[instr.rs1()];
 			cs1.tag = ( BIT_SINGLE( (regs.tags), (instr.rs1()) ) > 0 );
 			
-			check_dataload_exceptions( (RS1), cs1, 1, 0 );
+			check_dataload_exceptions( (RS1), cs1, 1, 0, &rvfi_dii_output);
 
 			regs[instr.rd()] = mem->load_ubyte(cs1.addr);
+
+			
+			rvfi_dii_output.rvfi_dii_mem_addr = cs1.addr;
+			rvfi_dii_output.rvfi_dii_mem_rdata = regs[instr.rd()];
+			rvfi_dii_output.rvfi_dii_mem_rmask = (1ULL << (1)) - 1;
 			//Not sure if needed
 			regs.cheri[instr.rd()] = 0;
 			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
@@ -2078,10 +2425,14 @@ void ISS::exec_step() {
 			cs1.caps = regs.cheri[instr.rs1()];
 			cs1.tag = ( BIT_SINGLE( (regs.tags), (instr.rs1()) ) > 0 );
 			
-			check_dataload_exceptions( (RS1), cs1, 2, 0 );
+			check_dataload_exceptions( (RS1), cs1, 2, 0, &rvfi_dii_output);
 			trap_check_addr_alignment<2, true>(cs1.addr);
 
 			regs[instr.rd()] = mem->load_uhalf(cs1.addr);
+			
+			rvfi_dii_output.rvfi_dii_mem_addr = cs1.addr;
+			rvfi_dii_output.rvfi_dii_mem_rdata = regs[instr.rd()];
+			rvfi_dii_output.rvfi_dii_mem_rmask = (1ULL << (2)) - 1;
 			//Not sure if needed
 			regs.cheri[instr.rd()] = 0;
 			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
@@ -2093,12 +2444,17 @@ void ISS::exec_step() {
 			cs1.addr = pre_ddc;
 			cs1.caps = cpre_ddc;
 			cs1.tag = pre_ddc_tag;
-			int32_t imm = regs[instr.rs1()];
+			uint32_t imm = static_cast<uint32_t>(regs[instr.rs1()]);
 			
-			check_dataload_exceptions( 33, cs1, 1, imm );
+			check_dataload_exceptions( 33, cs1, 1, imm, &rvfi_dii_output);
 
 			uint32_t ld_addr = static_cast<uint32_t>(static_cast<int64_t>(cs1.addr) + imm);
 			regs[instr.rd()] = mem->load_byte(ld_addr);
+
+			
+			rvfi_dii_output.rvfi_dii_mem_addr = cs1.addr;
+			rvfi_dii_output.rvfi_dii_mem_rdata = regs[instr.rd()];
+			rvfi_dii_output.rvfi_dii_mem_rmask = (1ULL << (1)) - 1;
 			//Not sure if needed
 			regs.cheri[instr.rd()] = 0;
 			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
@@ -2110,13 +2466,17 @@ void ISS::exec_step() {
 			cs1.addr = pre_ddc;
 			cs1.caps = cpre_ddc;
 			cs1.tag = pre_ddc_tag;
-			int32_t imm = regs[instr.rs1()];
+			uint32_t imm = static_cast<uint32_t>(regs[instr.rs1()]);
 			
-			check_dataload_exceptions( 33, cs1, 2, imm );
+			check_dataload_exceptions( 33, cs1, 2, imm, &rvfi_dii_output );
 			uint32_t ld_addr = static_cast<uint32_t>(static_cast<int64_t>(cs1.addr) + imm);
 			trap_check_addr_alignment<2, true>(ld_addr);
 
 			regs[instr.rd()] = mem->load_half(ld_addr);
+			
+			rvfi_dii_output.rvfi_dii_mem_addr = cs1.addr;
+			rvfi_dii_output.rvfi_dii_mem_rdata = regs[instr.rd()];
+			rvfi_dii_output.rvfi_dii_mem_rmask = (1ULL << (2)) - 1;
 			//Not sure if needed
 			regs.cheri[instr.rd()] = 0;
 			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
@@ -2128,13 +2488,17 @@ void ISS::exec_step() {
 			cs1.addr = pre_ddc;
 			cs1.caps = cpre_ddc;
 			cs1.tag = pre_ddc_tag;
-			int32_t imm = regs[instr.rs1()];
+			uint32_t imm = static_cast<uint32_t>(regs[instr.rs1()]);
 			
-			check_dataload_exceptions( 33, cs1, 4, imm );
+			check_dataload_exceptions( 33, cs1, 4, imm, &rvfi_dii_output );
 			uint32_t ld_addr = static_cast<uint32_t>(static_cast<int64_t>(cs1.addr) + imm);
 			trap_check_addr_alignment<4, true>(ld_addr);
 
 			regs[instr.rd()] = mem->load_word(ld_addr);
+			
+			rvfi_dii_output.rvfi_dii_mem_addr = cs1.addr;
+			rvfi_dii_output.rvfi_dii_mem_rdata = regs[instr.rd()];
+			rvfi_dii_output.rvfi_dii_mem_rmask = (1ULL << (4)) - 1;
 			//Not sure if needed
 			regs.cheri[instr.rd()] = 0;
 			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
@@ -2146,12 +2510,16 @@ void ISS::exec_step() {
 			cs1.addr = pre_ddc;
 			cs1.caps = cpre_ddc;
 			cs1.tag = pre_ddc_tag;
-			int32_t imm = regs[instr.rs1()];
+			uint32_t imm = static_cast<uint32_t>(regs[instr.rs1()]);
 			
-			check_dataload_exceptions( 33, cs1, 1, imm );
+			check_dataload_exceptions( 33, cs1, 1, imm , &rvfi_dii_output);
 
 			uint32_t ld_addr = static_cast<uint32_t>(static_cast<int64_t>(cs1.addr) + imm);
 			regs[instr.rd()] = mem->load_ubyte(ld_addr);
+			
+			rvfi_dii_output.rvfi_dii_mem_addr = cs1.addr;
+			rvfi_dii_output.rvfi_dii_mem_rdata = regs[instr.rd()];
+			rvfi_dii_output.rvfi_dii_mem_rmask = (1ULL << (1)) - 1;
 			//Not sure if needed
 			regs.cheri[instr.rd()] = 0;
 			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
@@ -2163,13 +2531,17 @@ void ISS::exec_step() {
 			cs1.addr = pre_ddc;
 			cs1.caps = cpre_ddc;
 			cs1.tag = pre_ddc_tag;
-			int32_t imm = regs[instr.rs1()];
+			uint32_t imm = static_cast<uint32_t>(regs[instr.rs1()]);
 			
-			check_dataload_exceptions( 33, cs1, 2, imm );
+			check_dataload_exceptions( 33, cs1, 2, imm , &rvfi_dii_output);
 			uint32_t ld_addr = static_cast<uint32_t>(static_cast<int64_t>(cs1.addr) + imm);
 			trap_check_addr_alignment<2, true>(ld_addr);
 
 			regs[instr.rd()] = mem->load_uhalf(ld_addr);
+			
+			rvfi_dii_output.rvfi_dii_mem_addr = cs1.addr;
+			rvfi_dii_output.rvfi_dii_mem_rdata = regs[instr.rd()];
+			rvfi_dii_output.rvfi_dii_mem_rmask = (1ULL << (2)) - 1;
 			//Not sure if needed
 			regs.cheri[instr.rd()] = 0;
 			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
@@ -2177,49 +2549,113 @@ void ISS::exec_step() {
 /*spandan------------------------------------------------------*/
 
 		case Opcode::LB: {
+			Capability cs1;
 			uint32_t addr = regs[instr.rs1()] + instr.I_imm();
+
+			cs1.addr = pre_ddc;
+			cs1.caps = cpre_ddc;
+			cs1.tag = pre_ddc_tag;
+			int64_t offset = static_cast<int64_t>(addr) - static_cast<int64_t>(cs1.addr);
+
+			check_dataload_exceptions( 33, cs1, 1, offset, &rvfi_dii_output );
+
 			regs[instr.rd()] = mem->load_byte(addr);
 			/*spandan--------------------*/
 			//For RISC-V instructions, target register should not
 			//retain Capability properties 
+			
+			rvfi_dii_output.rvfi_dii_mem_addr = cs1.addr;
+			rvfi_dii_output.rvfi_dii_mem_rdata = regs[instr.rd()];
+			rvfi_dii_output.rvfi_dii_mem_rmask = (1ULL << (1)) - 1;
+
 			regs.cheri[instr.rd()] = 0;
 			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
 			/*spandan--------------------*/
 		} break;
 
 		case Opcode::LH: {
+			Capability cs1;
 			uint32_t addr = regs[instr.rs1()] + instr.I_imm();
+
+			cs1.addr = pre_ddc;
+			cs1.caps = cpre_ddc;
+			cs1.tag = pre_ddc_tag;
+			int64_t offset = static_cast<int64_t>(addr) - static_cast<int64_t>(cs1.addr);
+
+			check_dataload_exceptions( 33, cs1, 2, offset, &rvfi_dii_output );
 			trap_check_addr_alignment<2, true>(addr);
 			regs[instr.rd()] = mem->load_half(addr);
 			/*spandan--------------------*/
 			//If target register is int, target register should not
 			//retain Capability properties 
+			
+			rvfi_dii_output.rvfi_dii_mem_addr = cs1.addr;
+			rvfi_dii_output.rvfi_dii_mem_rdata = regs[instr.rd()];
+			rvfi_dii_output.rvfi_dii_mem_rmask = (1ULL << (2)) - 1;
 			regs.cheri[instr.rd()] = 0;
 			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
 			/*spandan--------------------*/
 		} break;
 
 		case Opcode::LW: {
+			Capability cs1;
 			uint32_t addr = regs[instr.rs1()] + instr.I_imm();
+
+			cs1.addr = pre_ddc;
+			cs1.caps = cpre_ddc;
+			cs1.tag = pre_ddc_tag;
+			int64_t offset = static_cast<int64_t>(addr) - static_cast<int64_t>(cs1.addr);
+
+			check_dataload_exceptions( 33, cs1, 4, offset, &rvfi_dii_output );
 			trap_check_addr_alignment<4, true>(addr);
 			regs[instr.rd()] = mem->load_word(addr);
 			/*spandan--------------------*/
 			//If target register is int, target register should not
 			//retain Capability properties 
+			
+			rvfi_dii_output.rvfi_dii_mem_addr = cs1.addr;
+			rvfi_dii_output.rvfi_dii_mem_rdata = regs[instr.rd()];
+			rvfi_dii_output.rvfi_dii_mem_rmask = (1ULL << (4)) - 1;
+
 			regs.cheri[instr.rd()] = 0;
 			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
 			/*spandan--------------------*/
 		} break;
 
 		case Opcode::LBU: {
+			Capability cs1;
 			uint32_t addr = regs[instr.rs1()] + instr.I_imm();
+
+			cs1.addr = pre_ddc;
+			cs1.caps = cpre_ddc;
+			cs1.tag = pre_ddc_tag;
+			int64_t offset = static_cast<int64_t>(addr) - static_cast<int64_t>(cs1.addr);
+
+			check_dataload_exceptions( 33, cs1, 1, offset, &rvfi_dii_output );
+
 			regs[instr.rd()] = mem->load_ubyte(addr);
+			
+			rvfi_dii_output.rvfi_dii_mem_addr = cs1.addr;
+			rvfi_dii_output.rvfi_dii_mem_rdata = regs[instr.rd()];
+			rvfi_dii_output.rvfi_dii_mem_rmask = (1ULL << (1)) - 1;
 		} break;
 
 		case Opcode::LHU: {
+			Capability cs1;
 			uint32_t addr = regs[instr.rs1()] + instr.I_imm();
+
+			cs1.addr = pre_ddc;
+			cs1.caps = cpre_ddc;
+			cs1.tag = pre_ddc_tag;
+			int64_t offset = static_cast<int64_t>(addr) - static_cast<int64_t>(cs1.addr);
+
+			check_dataload_exceptions( 33, cs1, 2, offset, &rvfi_dii_output );
 			trap_check_addr_alignment<2, true>(addr);
 			regs[instr.rd()] = mem->load_uhalf(addr);
+			
+			rvfi_dii_output.rvfi_dii_mem_addr = cs1.addr;
+			rvfi_dii_output.rvfi_dii_mem_rdata = regs[instr.rd()];
+			rvfi_dii_output.rvfi_dii_mem_rmask = (1ULL << (2)) - 1;
 			/*spandan--------------------*/
 			//If target register is int, target register should not
 			//retain Capability properties 
@@ -2240,7 +2676,8 @@ void ISS::exec_step() {
 				assert(fast_rep_check && "New PCC should always be representable");
 				pc = last_pc + instr.B_imm();
 				trap_check_pc_alignment();
-			}}
+			}
+		}
 			break;
 
 		case Opcode::BNE: {
@@ -2255,7 +2692,8 @@ void ISS::exec_step() {
 				assert(fast_rep_check && "New PCC should always be representable");
 				pc = last_pc + instr.B_imm();
 				trap_check_pc_alignment();
-			}}
+			}
+		}
 			break;
 
 		case Opcode::BLT: {
@@ -2269,6 +2707,7 @@ void ISS::exec_step() {
 
 				assert(fast_rep_check && "New PCC should always be representable");
 				pc = last_pc + instr.B_imm();
+				
 				trap_check_pc_alignment();
 			}}
 			break;
@@ -2315,7 +2754,8 @@ void ISS::exec_step() {
 				assert(fast_rep_check && "New PCC should always be representable");
 				pc = last_pc + instr.B_imm();
 				trap_check_pc_alignment();
-			}}
+			}
+		}
 			break;
 
 		case Opcode::FENCE:
@@ -2473,7 +2913,7 @@ void ISS::exec_step() {
 			else if (needASR & (BIT_SINGLE(pcc_perms, PERMIT_ACC_SYS_REGS) == 0)) {
 				uint32_t xtval_reg = replace_bits( (csrs.mtval.reg), CAP_ID_BOT, CAP_ID_TOP, (scr+32) );
 				xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_ASR_VIOLATE);
-				raise_trap(EXC_PERM_ASR_VIOLATE, xtval_reg);
+				raise_trap(EXC_CHERI, xtval_reg);
 			}
 			else {
 				Capability cd = get_scr(scr);
@@ -3342,6 +3782,20 @@ void ISS::exec_step() {
         default:
             throw std::runtime_error("unknown opcode");
 	}
+	//collect_RVFI_data();
+
+}
+void ISS::collect_RVFI_data() {
+	
+		rvfi_dii_output.rvfi_dii_insn = rvfi_dii_input.rvfi_dii_insn;                                           \
+		rvfi_dii_output.rvfi_dii_pc_wdata = pc;                                                                 \
+		rvfi_dii_output.rvfi_dii_order = csrs.instret.reg;                                           	       \
+		rvfi_dii_output.rvfi_dii_pc_rdata = pc;                                                                 \
+		rvfi_dii_output.rvfi_dii_rs1_data = regs[instr.rs1()];                                                  \
+		rvfi_dii_output.rvfi_dii_rs2_data = regs[instr.rs2()];                                                  \
+		rvfi_dii_output.rvfi_dii_rs1_addr = instr.rs1();                                                        \
+		rvfi_dii_output.rvfi_dii_rs2_addr = instr.rs2();       
+
 }
 
 uint64_t ISS::_compute_and_get_current_cycles() {
@@ -3597,6 +4051,44 @@ void ISS::set_csr_value(uint32_t addr, uint32_t value) {
 			csrs.default_write32(addr, value);
 	}
 }
+
+/*spandan------------------------------------------------------------------*/
+void ISS::reset_core() {
+	std::cout << "resetting_core" << std::endl;
+
+	memset(regs.regs, 0, sizeof(regs.regs));
+	memset(regs.cheri, 0, sizeof(regs.cheri));
+	memset(&(regs.tags), 0, sizeof(uint32_t));
+
+	pc = 0x80000000; //for TESTRIG
+
+	cpc = (0b111110010111 << CAP_PERM_BOT) | (Unsealed << CAP_OTYPE_BOT) | (0b1 << CAP_IE) | \
+				   (0b1 << CAP_L7) | (0b1111 << CAP_T_BOT) | (0b10 << CAP_TE_BOT) | 0b1;
+	pc_tag = true;
+	
+	pre_ddc = 0;
+	cpre_ddc = (0b111111111101 << CAP_PERM_BOT) | (Unsealed << CAP_OTYPE_BOT) | (0b1 << CAP_IE) | \
+						(0b1 << CAP_L7) | (0b1111 << CAP_T_BOT) | (0b10 << CAP_TE_BOT) | 0b1;
+	pre_ddc_tag = true;
+
+	csrs.mtval.reg = 0;
+	csrs.mtval.cheri = (0b0 << CAP_PERM_BOT) | (Unsealed << CAP_OTYPE_BOT) | (0b1 << CAP_IE) | \
+					 (0b1 << CAP_L7) | (0b1111 << CAP_T_BOT) | (0b10 << CAP_TE_BOT) | 0b1;
+	csrs.mtval.tag = false;
+
+	csrs.stval.reg = 0;
+	csrs.stval.cheri = (0b0 << CAP_PERM_BOT) | (Unsealed << CAP_OTYPE_BOT) | (0b1 << CAP_IE) | \
+					 (0b1 << CAP_L7) | (0b1111 << CAP_T_BOT) | (0b10 << CAP_TE_BOT) | 0b1;
+	csrs.stval.tag = false;
+
+	csrs.utval.reg = 0;
+	csrs.utval.cheri = (0b0 << CAP_PERM_BOT) | (Unsealed << CAP_OTYPE_BOT) | (0b1 << CAP_IE) | \
+					 (0b1 << CAP_L7) | (0b1111 << CAP_T_BOT) | (0b10 << CAP_TE_BOT) | 0b1;
+	csrs.utval.tag = false;
+
+	//mem->reset_mem();
+}
+/*spandan------------------------------------------------------------------*/
 
 void ISS::init(instr_memory_if *instr_mem, data_memory_if *data_mem, clint_if *clint, uint32_t entrypoint,
                uint32_t sp) {
@@ -4198,7 +4690,7 @@ void ISS::set_scr(uint8_t scr, Capability cs) {
 
 
 //Raise trap for CJALR exceptions
-void ISS::check_jalr_exceptions(uint32_t regnum, Capability cs1, int32_t imm) {
+void ISS::check_jalr_exceptions(uint32_t regnum, Capability cs1, int32_t imm, rvfi_dii_trace_t* trace) {
 	uint32_t xtval_reg = replace_bits( (csrs.mtval.reg), CAP_ID_BOT, CAP_ID_TOP, regnum);
 	uint32_t cs1_perms = BIT_SLICE( (cs1.caps), CAP_PERM_TOP, CAP_PERM_BOT);
 	uint32_t cs1_base = get_base((cs1.addr), (cs1.caps));
@@ -4208,58 +4700,50 @@ void ISS::check_jalr_exceptions(uint32_t regnum, Capability cs1, int32_t imm) {
 
 	if (not(cs1.tag)) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_TAG_VIOLATE);
-		raise_trap(EXC_TAG_VIOLATE, xtval_reg);
+		raise_trap(EXC_CHERI, xtval_reg, trace);
 	}
 	else if ( (cs1_otype != Unsealed) && ((cs1_otype != Sentry) || (imm != 0x0)) ) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_SEAL_VIOLATE);
-		raise_trap(EXC_SEAL_VIOLATE, xtval_reg);
+		raise_trap(EXC_CHERI, xtval_reg, trace);
 	}
 	else if (BIT_SINGLE(cs1_perms, PERMIT_EXECUTE) == 0) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_EXECUTE_VIOLATE);
-		raise_trap(EXC_PERM_EXECUTE_VIOLATE, xtval_reg);
+		raise_trap(EXC_CHERI, xtval_reg, trace);
 	}
 	//Assuming no pcc relocation
 	else if ( basecheck < cs1_base ){
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
-		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
+		raise_trap(EXC_CHERI, xtval_reg, trace);
 	}
 	else if ( (basecheck + MIN_INSTR_BYTES) > cs1_top ) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
-		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
+		raise_trap(EXC_CHERI, xtval_reg, trace);
 	}
 	else return;
 }
 
 
 //Raise trap for CJAL exceptions
-void ISS::check_jal_exceptions(uint32_t regnum, Capability cd, int32_t imm) {
+void ISS::check_jal_exceptions(uint32_t regnum, Capability cd, int32_t imm, rvfi_dii_trace_t* trace) {
 	uint32_t xtval_reg = replace_bits( (csrs.mtval.reg), CAP_ID_BOT, CAP_ID_TOP, regnum);
 	uint32_t cd_base = get_base((cd.addr), (cd.caps));
 	uint32_t cd_top = get_top((cd.addr), (cd.caps));
 	int64_t basecheck = static_cast<int64_t>(cd.addr) + imm;
 
 	if ( basecheck < cd_base ){
-#ifdef TESTRIG
-		//Send packet
-#else
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
-		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
-#endif
+		raise_trap(EXC_CHERI, xtval_reg, trace);
 	}
 	else if ( (basecheck + MIN_INSTR_BYTES) > cd_top ) {
-#ifdef TESTRIG
-		//Send packet
-#else
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
-		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
-#endif
+		raise_trap(EXC_CHERI, xtval_reg, trace);
 	}
 	else return;
 }
 
 
 //Raise trap for CLOADTAGS exceptions
-void ISS::check_ltags_exceptions(uint32_t regnum, Capability cs1) {
+void ISS::check_ltags_exceptions(uint32_t regnum, Capability cs1, rvfi_dii_trace_t* trace) {
 	uint32_t xtval_reg = replace_bits( (csrs.mtval.reg), CAP_ID_BOT, CAP_ID_TOP, regnum);
 	uint32_t cs1_perms = BIT_SLICE( (cs1.caps), CAP_PERM_TOP, CAP_PERM_BOT);
 	uint32_t cs1_base = get_base((cs1.addr), (cs1.caps));
@@ -4268,35 +4752,35 @@ void ISS::check_ltags_exceptions(uint32_t regnum, Capability cs1) {
 
 	if (not(cs1.tag)) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_TAG_VIOLATE);
-		raise_trap(EXC_TAG_VIOLATE, xtval_reg);
+		raise_trap(EXC_CHERI, xtval_reg, trace);
 	}
 	else if (cs1_otype != Unsealed) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_SEAL_VIOLATE);
-		raise_trap(EXC_SEAL_VIOLATE, xtval_reg);
+		raise_trap(EXC_CHERI, xtval_reg, trace);
 	}
 	else if (BIT_SINGLE(cs1_perms, PERMIT_LOAD) == 0) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_LOAD_VIOLATE);
-		raise_trap(EXC_PERM_LOAD_VIOLATE, xtval_reg);
+		raise_trap(EXC_CHERI, xtval_reg, trace);
 	}
 	else if (BIT_SINGLE(cs1_perms, PERMIT_LOAD_CAP) == 0) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_LOAD_CAP_VIOLATE);
-		raise_trap(EXC_PERM_LOAD_CAP_VIOLATE, xtval_reg);
+		raise_trap(EXC_CHERI, xtval_reg, trace);
 	}
 	//Assuming no pcc relocation
 	else if ( (cs1.addr) < cs1_base ){
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
-		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
+		raise_trap(EXC_CHERI, xtval_reg, trace);
 	}
 	else if ( ((int64_t)(cs1.addr) + (CAP_LEN/8)) > cs1_top ) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
-		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
+		raise_trap(EXC_CHERI, xtval_reg, trace);
 	}
 	else return;
 }
 
 
 //Raise trap for instruction fetch
-void ISS::check_fetch_exceptions(uint32_t regnum, Capability cs) {
+void ISS::check_fetch_exceptions(uint32_t regnum, Capability cs, rvfi_dii_trace_t* trace) {
 #ifdef TESTRIG
 	//Send packet
 	throw std::runtime_error("Instruction Fetch Exception");
@@ -4310,27 +4794,27 @@ void ISS::check_fetch_exceptions(uint32_t regnum, Capability cs) {
 
 	if (not(cs.tag)) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_TAG_VIOLATE);
-		raise_trap(EXC_TAG_VIOLATE, xtval_reg);
+		raise_trap(EXC_CHERI, xtval_reg, trace);
 	}
 	else if (cs_otype != Unsealed) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_SEAL_VIOLATE);
-		raise_trap(EXC_SEAL_VIOLATE, xtval_reg);
+		raise_trap(EXC_CHERI, xtval_reg, trace);
 	}
 	else if (BIT_SINGLE(cs_perms, PERMIT_LOAD) == 0) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_LOAD_VIOLATE);
-		raise_trap(EXC_PERM_LOAD_VIOLATE, xtval_reg);
+		raise_trap(EXC_CHERI, xtval_reg, trace);
 	}
 	else if (BIT_SINGLE(cs_perms, PERMIT_EXECUTE) == 0) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_EXECUTE_VIOLATE);
-		raise_trap(EXC_PERM_EXECUTE_VIOLATE, xtval_reg);
+		raise_trap(EXC_CHERI, xtval_reg, trace);
 	}
 	else if ( basecheck < cs_base ){
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
-		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
+		raise_trap(EXC_CHERI, xtval_reg, trace);
 	}
 	else if ( (basecheck + MIN_INSTR_BYTES) > cs_top ) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
-		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
+		raise_trap(EXC_CHERI, xtval_reg, trace);
 	}
 	else return;
 #endif
@@ -4338,7 +4822,7 @@ void ISS::check_fetch_exceptions(uint32_t regnum, Capability cs) {
 
 
 //Raise trap for [C]LC exceptions
-void ISS::check_clc_exceptions(uint32_t regnum, Capability cs1, int32_t imm) {
+void ISS::check_clc_exceptions(uint32_t regnum, Capability cs1, int64_t imm, rvfi_dii_trace_t* trace) {
 	uint32_t xtval_reg = replace_bits( (csrs.mtval.reg), CAP_ID_BOT, CAP_ID_TOP, regnum);
 	uint32_t cs1_perms = BIT_SLICE( (cs1.caps), CAP_PERM_TOP, CAP_PERM_BOT);
 	uint32_t cs1_base = get_base((cs1.addr), (cs1.caps));
@@ -4348,30 +4832,30 @@ void ISS::check_clc_exceptions(uint32_t regnum, Capability cs1, int32_t imm) {
 
 	if (not(cs1.tag)) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_TAG_VIOLATE);
-		raise_trap(EXC_TAG_VIOLATE, xtval_reg);
+		raise_trap(EXC_CHERI, xtval_reg, trace);
 	}
 	else if (cs1_otype != Unsealed) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_SEAL_VIOLATE);
-		raise_trap(EXC_SEAL_VIOLATE, xtval_reg);
+		raise_trap(EXC_CHERI, xtval_reg, trace);
 	}
 	else if (BIT_SINGLE(cs1_perms, PERMIT_LOAD) == 0) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_LOAD_VIOLATE);
-		raise_trap(EXC_PERM_LOAD_VIOLATE, xtval_reg);
+		raise_trap(EXC_CHERI, xtval_reg, trace);
 	}
 	else if ( basecheck < cs1_base ){
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
-		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
+		raise_trap(EXC_CHERI, xtval_reg, trace);
 	}
 	else if ( (basecheck + (CAP_LEN/8)) > cs1_top ) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
-		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
+		raise_trap(EXC_CHERI, xtval_reg, trace);
 	}
 	else return;
 }
 
 
 //Raise trap for data load exceptions
-void ISS::check_dataload_exceptions(uint32_t regnum, Capability cs1, uint8_t size, int32_t imm) {
+void ISS::check_dataload_exceptions(uint32_t regnum, Capability cs1, uint8_t size, int64_t imm, rvfi_dii_trace_t* trace) {
 	uint32_t xtval_reg = replace_bits( (csrs.mtval.reg), CAP_ID_BOT, CAP_ID_TOP, regnum);
 	uint32_t cs1_perms = BIT_SLICE( (cs1.caps), CAP_PERM_TOP, CAP_PERM_BOT);
 	uint32_t cs1_base = get_base((cs1.addr), (cs1.caps));
@@ -4381,30 +4865,30 @@ void ISS::check_dataload_exceptions(uint32_t regnum, Capability cs1, uint8_t siz
 
 	if (not(cs1.tag)) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_TAG_VIOLATE);
-		raise_trap(EXC_TAG_VIOLATE, xtval_reg);
+		raise_trap(EXC_CHERI, xtval_reg, trace);
 	}
 	else if (cs1_otype != Unsealed) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_SEAL_VIOLATE);
-		raise_trap(EXC_SEAL_VIOLATE, xtval_reg);
+		raise_trap(EXC_CHERI, xtval_reg, trace);
 	}
 	else if (BIT_SINGLE(cs1_perms, PERMIT_LOAD) == 0) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_LOAD_VIOLATE);
-		raise_trap(EXC_PERM_LOAD_VIOLATE, xtval_reg);
+		raise_trap(EXC_CHERI, xtval_reg, trace);
 	}
 	else if ( basecheck < cs1_base ){
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
-		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
+		raise_trap(EXC_CHERI, xtval_reg, trace);
 	}
 	else if ( (basecheck + size) > cs1_top ) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
-		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
+		raise_trap(EXC_CHERI, xtval_reg, trace);
 	}
 	else return;
 }
 
 
 //Raise trap for [C]SC exceptions
-void ISS::check_csc_exceptions(uint32_t regnum1, uint32_t regnum2, Capability cs1, Capability cs2, int32_t imm) {
+void ISS::check_csc_exceptions(uint32_t regnum1, uint32_t regnum2, Capability cs1, Capability cs2, int64_t imm, rvfi_dii_trace_t* trace) {
 	uint32_t xtval_reg1 = replace_bits( (csrs.mtval.reg), CAP_ID_BOT, CAP_ID_TOP, regnum1);
 	uint32_t xtval_reg2 = replace_bits( (csrs.mtval.reg), CAP_ID_BOT, CAP_ID_TOP, regnum2);
 	uint32_t cs1_perms = BIT_SLICE( (cs1.caps), CAP_PERM_TOP, CAP_PERM_BOT );
@@ -4417,44 +4901,44 @@ void ISS::check_csc_exceptions(uint32_t regnum1, uint32_t regnum2, Capability cs
 
 	if (not(cs1.tag)) {
 		xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_TAG_VIOLATE);
-		raise_trap(EXC_TAG_VIOLATE, xtval_reg1);
+		raise_trap(EXC_CHERI, xtval_reg1, trace);
 	}
 	else if (cs1_otype != Unsealed) {
 		xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_SEAL_VIOLATE);
-		raise_trap(EXC_SEAL_VIOLATE, xtval_reg1);
+		raise_trap(EXC_CHERI, xtval_reg1, trace);
 	}
 	else if (BIT_SINGLE(cs1_perms, PERMIT_STORE) == 0) {
 		xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_STORE_VIOLATE);
-		raise_trap(EXC_PERM_STORE_VIOLATE, xtval_reg1);
+		raise_trap(EXC_CHERI, xtval_reg1, trace);
 	}
 	else if (BIT_SINGLE(cs1_perms, PERMIT_STORE_CAP) == 0) {
 		if (cs2.tag) {
 			xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_STORE_CAP_VIOLATE);
-			raise_trap(EXC_PERM_STORE_CAP_VIOLATE, xtval_reg1);
+			raise_trap(EXC_CHERI, xtval_reg1, trace);
 		}
 	}
 	else if (BIT_SINGLE(cs1_perms, PERMIT_STORE_LOCAL_CAP) == 0) {
 		if ((cs2.tag) && (BIT_SINGLE(cs2_perms, GLOBAL) == 0)) {
 			xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_STORE_LOCAL_CAP_VIOLATE);
 			xtval_reg2 = replace_bits(xtval_reg2, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_GLOBAL_VIOLATE);
-			raise_trap(EXC_PERM_STORE_LOCAL_CAP_VIOLATE, xtval_reg1);
-			raise_trap(EXC_GLOBAL_VIOLATE, xtval_reg2);
+			raise_trap(EXC_CHERI, xtval_reg1, trace);
+			raise_trap(EXC_CHERI, xtval_reg2, trace);
 		}
 	}
 	else if ( basecheck < cs1_base ){
 		xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
-		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg1);
+		raise_trap(EXC_CHERI, xtval_reg1, trace);
 	}
 	else if ( (basecheck + (CAP_LEN/8)) > cs1_top ) {
 		xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
-		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg1);
+		raise_trap(EXC_CHERI, xtval_reg1, trace);
 	}
 	else return;
 }
 
 
 //Raise trap for data store exceptions
-void ISS::check_datastore_exceptions(uint32_t regnum, Capability cs1, uint8_t size, int32_t imm) {
+void ISS::check_datastore_exceptions(uint32_t regnum, Capability cs1, uint8_t size, int64_t imm, rvfi_dii_trace_t* trace) {
 	uint32_t xtval_reg = replace_bits( (csrs.mtval.reg), CAP_ID_BOT, CAP_ID_TOP, regnum);
 	uint32_t cs1_perms = BIT_SLICE( (cs1.caps), CAP_PERM_TOP, CAP_PERM_BOT);
 	uint32_t cs1_base = get_base((cs1.addr), (cs1.caps));
@@ -4464,30 +4948,30 @@ void ISS::check_datastore_exceptions(uint32_t regnum, Capability cs1, uint8_t si
 
 	if (not(cs1.tag)) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_TAG_VIOLATE);
-		raise_trap(EXC_TAG_VIOLATE, xtval_reg);
+		raise_trap(EXC_CHERI, xtval_reg, trace);
 	}
 	else if (cs1_otype != Unsealed) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_SEAL_VIOLATE);
-		raise_trap(EXC_SEAL_VIOLATE, xtval_reg);
+		raise_trap(EXC_CHERI, xtval_reg, trace);
 	}
 	else if (BIT_SINGLE(cs1_perms, PERMIT_STORE) == 0) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_STORE_VIOLATE);
-		raise_trap(EXC_PERM_STORE_VIOLATE, xtval_reg);
+		raise_trap(EXC_CHERI, xtval_reg, trace);
 	}
 	else if ( basecheck < cs1_base ){
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
-		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
+		raise_trap(EXC_CHERI, xtval_reg, trace);
 	}
 	else if ( (basecheck + size) > cs1_top ) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
-		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg);
+		raise_trap(EXC_CHERI, xtval_reg, trace);
 	}
 	else return;
 }
 
 
 //Raise trap for CINVOKE exceptions
-void ISS::check_invoke_exceptions(uint32_t regnum1, uint32_t regnum2, Capability cs1, Capability cs2) {
+void ISS::check_invoke_exceptions(uint32_t regnum1, uint32_t regnum2, Capability cs1, Capability cs2, rvfi_dii_trace_t* trace) {
 	uint32_t xtval_reg1 = replace_bits( (csrs.mtval.reg), CAP_ID_BOT, CAP_ID_TOP, regnum1);
 	uint32_t xtval_reg2 = replace_bits( (csrs.mtval.reg), CAP_ID_BOT, CAP_ID_TOP, regnum2);
 	uint32_t cs1_perms = BIT_SLICE( (cs1.caps), CAP_PERM_TOP, CAP_PERM_BOT );
@@ -4500,48 +4984,48 @@ void ISS::check_invoke_exceptions(uint32_t regnum1, uint32_t regnum2, Capability
 
 	if (not(cs1.tag)) {
 		xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_TAG_VIOLATE);
-		raise_trap(EXC_TAG_VIOLATE, xtval_reg1);
+		raise_trap(EXC_CHERI, xtval_reg1, trace);
 	}
 	else if (not(cs2.tag)) {
 		xtval_reg2 = replace_bits(xtval_reg2, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_TAG_VIOLATE);
-		raise_trap(EXC_TAG_VIOLATE, xtval_reg2);
+		raise_trap(EXC_CHERI, xtval_reg2, trace);
 	}
 	else if (cs1_otype < Sentry) {
 		xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_SEAL_VIOLATE);
-		raise_trap(EXC_SEAL_VIOLATE, xtval_reg1);
+		raise_trap(EXC_CHERI, xtval_reg1, trace);
 	}
 	else if (cs2_otype < Sentry) {
 		xtval_reg2 = replace_bits(xtval_reg2, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_SEAL_VIOLATE);
-		raise_trap(EXC_SEAL_VIOLATE, xtval_reg2);
+		raise_trap(EXC_CHERI, xtval_reg2, trace);
 	}
 	else if (cs1_otype != cs2_otype) {
 		xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_TYPE_VIOLATE);
-		raise_trap(EXC_TYPE_VIOLATE, xtval_reg1);
+		raise_trap(EXC_CHERI, xtval_reg1, trace);
 	}
 	else if (BIT_SINGLE(cs1_perms, PERMIT_INVOKE) == 0) {
 		xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_INVOKE_VIOLATE);
-		raise_trap(EXC_PERM_INVOKE_VIOLATE, xtval_reg1);
+		raise_trap(EXC_CHERI, xtval_reg1, trace);
 	}
 	else if (BIT_SINGLE(cs2_perms, PERMIT_INVOKE) == 0) {
 		xtval_reg2 = replace_bits(xtval_reg2, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_INVOKE_VIOLATE);
-		raise_trap(EXC_PERM_INVOKE_VIOLATE, xtval_reg2);
+		raise_trap(EXC_CHERI, xtval_reg2, trace);
 	}
 	else if (BIT_SINGLE(cs1_perms, PERMIT_EXECUTE) == 0) {
 		xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_EXECUTE_VIOLATE);
-		raise_trap(EXC_PERM_EXECUTE_VIOLATE, xtval_reg1);
+		raise_trap(EXC_CHERI, xtval_reg1, trace);
 	}
 	else if (BIT_SINGLE(cs2_perms, PERMIT_EXECUTE) == 0) {
 		xtval_reg2 = replace_bits(xtval_reg2, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_EXECUTE_VIOLATE);
-		raise_trap(EXC_PERM_EXECUTE_VIOLATE, xtval_reg2);
+		raise_trap(EXC_CHERI, xtval_reg2, trace);
 	}
 	//Assuming no pcc relocation
 	else if ( (cs1.addr) < cs1_base ){
 		xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
-		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg1);
+		raise_trap(EXC_CHERI, xtval_reg1, trace);
 	}
 	else if ( ((int64_t)(cs1.addr) + MIN_INSTR_BYTES) > cs1_top ) {
 		xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
-		raise_trap(EXC_LENGTH_VIOLATE, xtval_reg1);
+		raise_trap(EXC_CHERI, xtval_reg1, trace);
 	}
 	else return;
 }
@@ -4834,17 +5318,22 @@ void ISS::switch_to_trap_handler(PrivilegeLevel target_mode) {
 	auto pp = prv;
 	prv = target_mode;
 
+	uint8_t mtval_cause, stval_cause, utval_cause; //spandan
+
 	switch (target_mode) {
 		case MachineMode: {
 
 		/*spandan------------------------------------------------------*/
 			//Check CHERI exceptions
-			uint8_t mtval_cause = BIT_SLICE( (csrs.mtval.reg), CAP_CAUSE_TOP, CAP_CAUSE_BOT );
-			if (mtval_cause == csrs.mcause.fields.exception_code)
-				cheri_exceptions(csrs.mcause.fields.exception_code, csrs.mtval.reg);		
+			if (csrs.mcause.fields.exception_code == EXC_CHERI) {
+				mtval_cause = BIT_SLICE( (csrs.mtval.reg), CAP_CAUSE_TOP, CAP_CAUSE_BOT );
+				cheri_exceptions(mtval_cause, csrs.mtval.reg, &rvfi_dii_output);
+			}
 		/*spandan------------------------------------------------------*/
 
 			csrs.mepc.reg = pc;
+			csrs.mepc.cheri = cpc; //spandan
+			csrs.mepc.tag = pc_tag; //spandan
 
 			csrs.mstatus.fields.mpie = csrs.mstatus.fields.mie;
 			csrs.mstatus.fields.mie = 0;
@@ -4872,13 +5361,16 @@ void ISS::switch_to_trap_handler(PrivilegeLevel target_mode) {
 
 		/*spandan------------------------------------------------------*/
 			//Check CHERI exceptions
-			uint8_t stval_cause = BIT_SLICE( (csrs.stval.reg), CAP_CAUSE_TOP, CAP_CAUSE_BOT );
-			if (stval_cause == csrs.scause.fields.exception_code)
-				cheri_exceptions(csrs.scause.fields.exception_code, csrs.stval.reg);		
+			if (csrs.scause.fields.exception_code == EXC_CHERI) {
+				stval_cause = BIT_SLICE( (csrs.stval.reg), CAP_CAUSE_TOP, CAP_CAUSE_BOT );
+				cheri_exceptions(stval_cause, csrs.stval.reg, &rvfi_dii_output);
+			}	
 		/*spandan------------------------------------------------------*/
 			assert(prv == SupervisorMode || prv == UserMode);
 
 			csrs.sepc.reg = pc;
+			csrs.sepc.cheri = cpc; //spandan
+			csrs.sepc.tag = pc_tag; //spandan
 
 			csrs.mstatus.fields.spie = csrs.mstatus.fields.sie;
 			csrs.mstatus.fields.sie = 0;
@@ -4895,14 +5387,17 @@ void ISS::switch_to_trap_handler(PrivilegeLevel target_mode) {
 
 		/*spandan------------------------------------------------------*/
 			//Check CHERI exceptions
-			uint8_t utval_cause = BIT_SLICE( (csrs.utval.reg), CAP_CAUSE_TOP, CAP_CAUSE_BOT );
-			if (utval_cause == csrs.ucause.fields.exception_code)
-				cheri_exceptions(csrs.ucause.fields.exception_code, csrs.utval.reg);		
+			if (csrs.ucause.fields.exception_code == EXC_CHERI) {
+				utval_cause = BIT_SLICE( (csrs.utval.reg), CAP_CAUSE_TOP, CAP_CAUSE_BOT );
+				cheri_exceptions(utval_cause, csrs.utval.reg, &rvfi_dii_output);
+			}	
 		/*spandan------------------------------------------------------*/
 		
 			assert(prv == UserMode);
 
 			csrs.uepc.reg = pc;
+			csrs.uepc.cheri = cpc; //spandan
+			csrs.sepc.tag = pc_tag; //spandan
 
 			csrs.mstatus.fields.upie = csrs.mstatus.fields.uie;
 			csrs.mstatus.fields.uie = 0;
@@ -4956,7 +5451,13 @@ void ISS::run_step() {
 
 	last_pc = pc;
 	try {
+					
+		
+		std::cout << "into  exeec_step with testring"<< std::endl;
+
 		exec_step();
+		std::cout << "out of exeec_step with testring"<< std::endl;
+
 
 		auto x = compute_pending_interrupts();
 		if (x.target_mode != NoneMode) {
@@ -4987,7 +5488,10 @@ void ISS::run_step() {
 void ISS::run() {
 	// run a single step until either a breakpoint is hit or the execution
 	// terminates
+
 	do {
+		std::cout << "Is this running?"<< std::endl;
+
 		run_step();
 	} while (status == CoreExecStatus::Runnable);
 
@@ -5011,4 +5515,9 @@ void ISS::show() {
 	std::cout << "\tddc_tag = " << std::hex << pre_ddc_tag << std::endl;
 /*spandan------------------------------------------------------*/
 	std::cout << "num-instr = " << std::dec << csrs.instret.reg << std::endl;
+}
+
+void ISS::reset(){
+		std::cout << "cheri registers should reset here " << std::endl; 
+	
 }

@@ -23,6 +23,7 @@
 #include "platform/common/terminal.h"
 #include "gdb-mc/gdb_server.h"
 #include "gdb-mc/gdb_runner.h"
+#include "core/rv32/rvfi-dii/RvfiDiiCoreRunner.h"
 
 #include <boost/io/ios_state.hpp>
 #include <boost/program_options.hpp>
@@ -46,7 +47,7 @@ public:
 	                                     // memory start at zero) without modifications
 	addr_t tag_space = mem_size/(8*BYTES_PER_TAG) + mem_size/(8*BYTES_PER_TAG*TAG_BITS_PER_ROOT); //spandan : space for CHERI tags
 	addr_t usable_mem_size = mem_size - tag_space; //spandan : tag space should not be accessible
-	addr_t mem_start_addr = 0x00000000;
+	addr_t mem_start_addr = 0x80000000;
 	addr_t mem_end_addr = mem_start_addr + usable_mem_size - 1; //spandan
 	addr_t clint_start_addr = 0x02000000;
 	addr_t clint_end_addr = 0x0200ffff;
@@ -248,6 +249,7 @@ int sc_main(int argc, char **argv) {
 	} else {
 		new DirectCoreRunner(core);
 	}
+	new RvfiDiiCoreRunner(core,5431,mem);
 
 	if (opt.quiet)
 		sc_core::sc_report_handler::set_verbosity_level(sc_core::SC_NONE);

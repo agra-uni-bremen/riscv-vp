@@ -90,6 +90,9 @@ struct SimpleMemory : public sc_core::sc_module, public load_if {
 		if (cmd == tlm::TLM_WRITE_COMMAND) {
 		/*spandan-----------------------------------*/
 			switch (datatype) {
+				case tlm_utils::Type::RESET:
+					load_zero(0, size); //for TESTRIG
+					break;
 				case tlm_utils::Type::TAGROOT:
 					addr = (size - offset) + addr / ( 8 * (BYTES_PER_TAG) * (TAG_BITS_PER_ROOT) );
 					write_data(addr, ptr, len);
@@ -165,6 +168,14 @@ struct SimpleMemory : public sc_core::sc_module, public load_if {
 		return (addr % BYTES_PER_TAG);
 	}
 /*spandan-----------------------------*/
+	// for Testrig ... reset memeory and reinitialize tagged bits. 
+	void reset(){
+		std::cout<<"resetting memory"<<std::endl;
+		memset(data, 0, size);
+		offset = size/(8*BYTES_PER_TAG) + size/(8*BYTES_PER_TAG*TAG_BITS_PER_ROOT); 
+	
+	}
+	
 };
 
 #endif  // RISCV_ISA_MEMORY_H

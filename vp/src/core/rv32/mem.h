@@ -88,6 +88,11 @@ struct CombinedMemoryInterface : public sc_core::sc_module,
 	}
 
 /*spandan----------------------------------------------------------*/
+	//Reset memory for TESTRIG
+	inline void reset_mem() {
+		_do_transaction(tlm::TLM_WRITE_COMMAND, 0, nullptr, 0, tlm_utils::Type::RESET);
+	}
+
 	bool get_tag(uint64_t addr) {
 		uint8_t root_byte;
 		_do_transaction(tlm::TLM_READ_COMMAND, addr, (uint8_t *)&root_byte, sizeof(uint8_t), tlm_utils::Type::TAGROOT);
@@ -320,7 +325,11 @@ struct CombinedMemoryInterface : public sc_core::sc_module,
 
 	template <typename T>
     inline T _load_capability(uint64_t addr) {
-        return _raw_load_capability<T>(v2p(addr, LOAD));
+		iss.rvfi_dii_output.rvfi_dii_mem_addr = addr;
+		T cap = _raw_load_capability<T>(v2p(addr, LOAD));
+		iss.rvfi_dii_output.rvfi_dii_mem_rdata = cap.addr;
+		iss.rvfi_dii_output.rvfi_dii_mem_rmask = (1 << 8) - 1;
+        return cap;
     }
 
 	template <typename T>
@@ -331,21 +340,47 @@ struct CombinedMemoryInterface : public sc_core::sc_module,
 
     template <typename T>
     inline T _load_data(uint64_t addr) {
-        return _raw_load_data<T>(v2p(addr, LOAD));
+		T data = _raw_load_data<T>(v2p(addr, LOAD));
+		iss.rvfi_dii_output.rvfi_dii_mem_addr = addr;
+		iss.rvfi_dii_output.rvfi_dii_mem_rdata =  static_cast<uint64_t>(data);
+		iss.rvfi_dii_output.rvfi_dii_mem_rmask = (1ULL << (sizeof(T))) - 1;
+        return data;
     }
 
     template <typename T>
     inline void _store_data(uint64_t addr, T value) {
+		iss.rvfi_dii_output.rvfi_dii_mem_addr = addr;
+		iss.rvfi_dii_output.rvfi_dii_mem_wmask = (1ULL << (sizeof(T))) - 1;
+		if (sizeof(T) >= 8) {
+			iss.rvfi_dii_output.rvfi_dii_mem_wdata = value;
+		} else {
+			iss.rvfi_dii_output.rvfi_dii_mem_wdata = value & ((1ULL << (sizeof(T) * 8)) - 1);
+		}
         _raw_store_data(v2p(addr, STORE), value);
     }
 
     uint64_t mmu_load_pte64(uint64_t addr) override {
-        return _raw_load_data<uint64_t>(addr);
+		iss.rvfi_dii_output.rvfi_dii_mem_addr = addr;
+		uint64_t data = _raw_load_data<uint64_t>(addr);
+		iss.rvfi_dii_output.rvfi_dii_mem_rdata = data;
+		iss.rvfi_dii_output.rvfi_dii_mem_rmask = (1 << 8) - 1;
+		
+        return data;
     }
     uint64_t mmu_load_pte32(uint64_t addr) override {
-        return _raw_load_data<uint32_t>(addr);
+		iss.rvfi_dii_output.rvfi_dii_mem_addr = addr;
+
+		uint32_t data = _raw_load_data<uint32_t>(addr);
+		
+		iss.rvfi_dii_output.rvfi_dii_mem_rdata = data;
+		iss.rvfi_dii_output.rvfi_dii_mem_rmask = (1 << 4) - 1;
+		
+        return data;
     }
     void mmu_store_pte32(uint64_t addr, uint32_t value) override {
+		iss.rvfi_dii_output.rvfi_dii_mem_addr = addr;
+		iss.rvfi_dii_output.rvfi_dii_mem_wmask = (1ULL << (8)) - 1;
+		iss.rvfi_dii_output.rvfi_dii_mem_wdata = value;
         _raw_store_data(addr, value);
     }
 
@@ -417,6 +452,32 @@ struct CombinedMemoryInterface : public sc_core::sc_module,
 		bus_lock->lock(iss.get_hart_id());
 		lr_addr = addr;
 		return load_word(addr);
+	}
+	void handle_data_store_cap(Capability rs2, uint64_t auth_idx, Capability auth_val, uint64_t addr,
+	                               uint8_t width)override
+	{
+		// do Cheri related checks 
+	//	check_datastore_exceptions( 33, cs1, width, offset );
+	//	trap_check_addr_alignment<width, false>(addr);
+		switch (width)
+		{
+			case 1:
+	//			store_byte(addr, regs[instr.rs2()]);
+				break;	
+			case 2:
+			//			store_half(addr, regs[instr.rs2()]);
+				
+				break;
+			case 4:
+			//			store_word(addr, regs[instr.rs2()]);
+					
+				break;
+			default:
+
+					break;
+		}
+
+		return;
 	}
 	virtual bool atomic_store_conditional_word(uint64_t addr, uint32_t value) override {
 		/* According to the RISC-V ISA, an implementation can fail each LR/SC sequence that does not satisfy the forward

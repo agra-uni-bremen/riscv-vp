@@ -11,6 +11,6 @@ target_link_libraries(platform-basic systemc)
 add_executable(riscv-vp
         main.cpp)
 
-target_link_libraries(riscv-vp rv32 platform-basic platform-common gdb-mc ${Boost_LIBRARIES} systemc pthread)
+target_link_libraries(riscv-vp rv32 platform-basic platform-common gdb-mc rvfi-dii ${Boost_LIBRARIES} systemc pthread )
 
 INSTALL(TARGETS riscv-vp RUNTIME DESTINATION bin)

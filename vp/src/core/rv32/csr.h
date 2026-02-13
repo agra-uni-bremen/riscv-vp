@@ -227,7 +227,7 @@ inline bool is_valid_privilege_level(PrivilegeLevel mode) {
 }
 
 /*spandan--------------------------------------------------------------------*/
-inline void cheri_exceptions(unsigned exceptioncode, uint32_t xtval) {
+inline void cheri_exceptions(unsigned exceptioncode, uint32_t xtval, rvfi_dii_trace_t* trace) {
 	uint8_t reg_ident = BIT_SLICE( (xtval), CAP_ID_TOP, CAP_ID_BOT );
 	auto iter = regIdent.find(reg_ident);
 	std::string err_msg;
@@ -305,7 +305,7 @@ inline void cheri_exceptions(unsigned exceptioncode, uint32_t xtval) {
 
 	else err_msg = "[ISS] Unknown register took CHERI exception code: " + std::to_string(exceptioncode);
 
-	throw std::runtime_error(err_msg);
+	std::cout << err_msg << std::endl; //Execution should not stop
 }
 /*spandan--------------------------------------------------------------------*/
 
@@ -313,7 +313,7 @@ struct csr_32 {
 	uint32_t reg = 0;
 
 	/*spandan------------------------------------------------------------------*/
-	uint32_t cheri = (0b10000000000 << CAP_PERM_BOT) | (Unsealed << CAP_OTYPE_BOT) | (0b1 << CAP_IE) | \
+	uint32_t cheri = (0b0 << CAP_PERM_BOT) | (Unsealed << CAP_OTYPE_BOT) | (0b1 << CAP_IE) | \
 					 (0b1 << CAP_L7) | (0b1111 << CAP_T_BOT) | (0b10 << CAP_TE_BOT) | 0b1;
 
 	bool tag = false;

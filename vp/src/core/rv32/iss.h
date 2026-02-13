@@ -28,6 +28,8 @@
 #include <tlm_utils/tlm_quantumkeeper.h>
 #include <systemc>
 
+#include "rvfi-dii/rvfi_dii_trace.h"
+
 namespace rv32 {
 
 /*spandan---------------------------------------------------------*/
@@ -45,7 +47,6 @@ struct SetBound_flag {
 	bool mask;
 };
 
-RVFI_DII_exec_packet rvfi; //for collecting execution data
 /*spandan---------------------------------------------------------*/
 
 struct RegFile {
@@ -184,15 +185,20 @@ struct ISS : public external_interrupt_target, public clint_interrupt_target, pu
 	uint32_t pc = 0;
 	uint32_t last_pc = 0;
 //spandan---------------------------------------------
-	uint32_t cpc = (0b111110010111 << CAP_PERM_BOT) | (Unsealed << CAP_OTYPE_BOT) | (0b1 << CAP_IE) | \
+	uint32_t cpc = (0b111111111111 << CAP_PERM_BOT) | (Unsealed << CAP_OTYPE_BOT) | (0b1 << CAP_IE) | \
 				   (0b1 << CAP_L7) | (0b1111 << CAP_T_BOT) | (0b10 << CAP_TE_BOT) | 0b1;
 	bool pc_tag = true;
 	
 	uint32_t pre_ddc = 0;
-	uint32_t cpre_ddc = (0b111111111101 << CAP_PERM_BOT) | (Unsealed << CAP_OTYPE_BOT) | (0b1 << CAP_IE) | \
+	uint32_t cpre_ddc = (0b111111111111 << CAP_PERM_BOT) | (Unsealed << CAP_OTYPE_BOT) | (0b1 << CAP_IE) | \
 						(0b1 << CAP_L7) | (0b1111 << CAP_T_BOT) | (0b10 << CAP_TE_BOT) | 0b1;
 	bool pre_ddc_tag = true;
 //spandan---------------------------------------------
+// TESTRIG Related deifnitions
+	rvfi_dii_trace_t rvfi_dii_output;
+	rvfi_dii_command_t rvfi_dii_input;
+	bool rvfi_instr_ready = false;
+	
 	bool trace = false;
 	bool shall_exit = false;
     bool ignore_wfi = false;
@@ -225,6 +231,8 @@ struct ISS : public external_interrupt_target, public clint_interrupt_target, pu
 
 	void exec_step();
 
+	void collect_RVFI_data();
+
 	uint64_t _compute_and_get_current_cycles();
 
 	void init(instr_memory_if *instr_mem, data_memory_if *data_mem, clint_if *clint, uint32_t entrypoint, uint32_t sp);
@@ -243,6 +251,7 @@ struct ISS : public external_interrupt_target, public clint_interrupt_target, pu
 	uint64_t read_register(unsigned idx) override;
 	void write_register(unsigned idx, uint64_t value) override;
 
+	void reset();
     std::vector<uint64_t> get_registers(void) override;
 
     Architecture get_architecture(void) override {
@@ -263,15 +272,15 @@ struct ISS : public external_interrupt_target, public clint_interrupt_target, pu
 	Capability build_cap(Capability cs1, Capability cs2);
 	Capability get_scr(uint8_t scr);
 	void set_scr(uint8_t scr, Capability cs);
-	void check_jalr_exceptions(uint32_t regnum, Capability cs1, int32_t imm);
-	void check_jal_exceptions(uint32_t regnum, Capability cd, int32_t imm);
-	void check_ltags_exceptions(uint32_t regnum, Capability cs1);
-	void check_fetch_exceptions(uint32_t regnum, Capability cs);
-	void check_clc_exceptions(uint32_t regnum, Capability cs1, int32_t imm);
-	void check_dataload_exceptions(uint32_t regnum, Capability cs1, uint8_t size, int32_t imm);
-	void check_datastore_exceptions(uint32_t regnum, Capability cs1, uint8_t size, int32_t imm);
-	void check_csc_exceptions(uint32_t regnum1, uint32_t regnum2, Capability cs1, Capability cs2, int32_t imm);
-	void check_invoke_exceptions(uint32_t regnum1, uint32_t regnum2, Capability cs1, Capability cs2);
+	void check_jalr_exceptions(uint32_t regnum, Capability cs1, int32_t imm, rvfi_dii_trace_t* trace);
+	void check_jal_exceptions(uint32_t regnum, Capability cd, int32_t imm, rvfi_dii_trace_t* trace);
+	void check_ltags_exceptions(uint32_t regnum, Capability cs1, rvfi_dii_trace_t* trace);
+	void check_fetch_exceptions(uint32_t regnum, Capability cs, rvfi_dii_trace_t* trace);
+	void check_clc_exceptions(uint32_t regnum, Capability cs1, int64_t imm, rvfi_dii_trace_t* trace);
+	void check_dataload_exceptions(uint32_t regnum, Capability cs1, uint8_t size, int64_t imm, rvfi_dii_trace_t* trace);
+	void check_datastore_exceptions(uint32_t regnum, Capability cs1, uint8_t size, int64_t imm, rvfi_dii_trace_t* trace);
+	void check_csc_exceptions(uint32_t regnum1, uint32_t regnum2, Capability cs1, Capability cs2, int64_t imm, rvfi_dii_trace_t* trace);
+	void check_invoke_exceptions(uint32_t regnum1, uint32_t regnum2, Capability cs1, Capability cs2, rvfi_dii_trace_t* trace);
 	/*spandan------------------------------------------------------------*/
 
     uint64_t get_progam_counter(void) override;
@@ -282,6 +291,7 @@ struct ISS : public external_interrupt_target, public clint_interrupt_target, pu
 
     void insert_breakpoint(uint64_t) override;
     void remove_breakpoint(uint64_t) override;
+	void reset_core(); //spandan
 
 	uint64_t get_hart_id() override;
 

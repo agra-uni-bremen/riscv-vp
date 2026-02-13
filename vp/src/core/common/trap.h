@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../rv32/rvfi-dii/rvfi_dii_trace.h" 
+
 enum ExceptionCode {
 	// interrupt exception codes (mcause)
 	EXC_U_SOFTWARE_INTERRUPT = 0,
@@ -32,6 +34,8 @@ enum ExceptionCode {
 	EXC_LOAD_PAGE_FAULT = 13,
 	EXC_STORE_AMO_PAGE_FAULT = 15,
 
+	EXC_CHERI = 0x1c, //spandan
+
 /*spandan--------------------------------*/
 	// CHERI exception codes
 	EXC_NONE = 0x00,
@@ -60,4 +64,15 @@ struct SimulationTrap {
 
 inline void raise_trap(ExceptionCode exc, unsigned long mtval) {
 	throw SimulationTrap({exc, mtval});
+}
+
+inline void raise_trap(ExceptionCode exc, unsigned long mtval, rvfi_dii_trace_t* trace) {
+	if (trace != nullptr) {
+		// trace->rvfi_dii_pc_wdata = mtval;
+		trace->rvfi_dii_trap = 1;
+		// trace->rvfi_dii_rs1_addr = 0;
+		// trace->rvfi_dii_rs2_addr = 0;
+		// trace->rvfi_dii_mem_addr = 0;
+	}
+	raise_trap(exc, mtval);
 }
