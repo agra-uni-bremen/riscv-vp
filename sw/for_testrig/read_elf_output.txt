@@ -1,0 +1,91 @@
+ELF Header:
+  Magic:   7f 45 4c 46 01 01 01 00 00 00 00 00 00 00 00 00
+  Class:                             ELF32
+  Data:                              2's complement, little endian
+  Version:                           1 (current)
+  OS/ABI:                            UNIX - System V
+  ABI Version:                       0
+  Type:                              EXEC (Executable file)
+  Machine:                           RISC-V
+  Version:                           0x1
+  Entry point address:               0xDC
+  Start of program headers:          52 (bytes into file)
+  Start of section headers:          5352 (bytes into file)
+  Flags:                             0x30004, double-float ABI, cheriabi, capability mode
+  Size of this header:               52 (bytes)
+  Size of program headers:           32 (bytes)
+  Number of program headers:         4
+  Size of section headers:           40 (bytes)
+  Number of section headers:         13
+  Section header string table index: 11
+There are 13 section headers, starting at offset 0x14e8:
+
+Section Headers:
+  [Nr] Name              Type            Address  Off    Size   ES Flg Lk Inf Al
+  [ 0]                   NULL            00000000 000000 000000 00      0   0  0
+  [ 1] .text             PROGBITS        00000000 001000 000140 00  AX  0   0 16
+  [ 2] .data             PROGBITS        00000140 001140 000000 00  AX  0   0 16
+  [ 3] __cap_relocs      PROGBITS        00000140 001140 000000 14   A  0   0 16
+  [ 4] .captable         PROGBITS        00000140 001140 000000 00   A  0   0 16
+  [ 5] .sdata            PROGBITS        00000140 001140 000000 00   A  0   0  8
+  [ 6] .bss              NOBITS          00000140 001140 000000 00  WA  0   0  8
+  [ 7] .stack            NOBITS          00000140 001140 004000 00  WA  0   0  8
+  [ 8] .comment          PROGBITS        00000000 001140 000084 01  MS  0   0  1
+  [ 9] .riscv.attributes RISCV_ATTRIBUTES 00000000 0011c4 000026 00      0   0  1
+  [10] .symtab           SYMTAB          00000000 0011ec 000180 10     12   5  4
+  [11] .shstrtab         STRTAB          00000000 00136c 00006c 00      0   0  1
+  [12] .strtab           STRTAB          00000000 0013d8 00010f 00      0   0  1
+Key to Flags:
+  W (write), A (alloc), X (execute), M (merge), S (strings), I (info),
+  L (link order), O (extra OS processing required), G (group), T (TLS),
+  C (compressed), x (unknown), o (OS specific), E (exclude),
+  R (retain), p (processor specific)
+
+Elf file type is EXEC (Executable file)
+Entry point 0xdc
+There are 4 program headers, starting at offset 52
+
+Program Headers:
+  Type           Offset   VirtAddr   PhysAddr   FileSiz MemSiz  Flg Align
+  LOAD           0x001000 0x00000000 0x00000000 0x00140 0x00140 R E 0x1000
+  LOAD           0x001140 0x00000140 0x00000140 0x00000 0x04000 RW  0x1000
+  GNU_STACK      0x000000 0x00000000 0x00000000 0x00000 0x00000 RW  0x0
+  ATTRIBUTES     0x0011c4 0x00000000 0x00000000 0x00026 0x00026 R   0x1
+
+ Section to Segment mapping:
+  Segment Sections...
+   00     .text 
+   01     .bss .stack 
+   02     
+   03     .riscv.attributes 
+   None   .data __cap_relocs .captable .sdata .comment .symtab .shstrtab .strtab 
+
+There are no relocations in this file.
+
+Symbol table '.symtab' contains 24 entries:
+   Num:    Value  Size Type    Bind   Vis       Ndx Name
+     0: 00000000     0 NOTYPE  LOCAL  DEFAULT   UND 
+     1: 00000000     0 FILE    LOCAL  DEFAULT   ABS hello.c
+     2: 00000000     0 FILE    LOCAL  DEFAULT   ABS start.c
+     3: 00000000     0 FILE    LOCAL  DEFAULT   ABS sum.c
+     4: 00000000     0 FILE    LOCAL  DEFAULT   ABS syscalls.c
+     5: 00000000   212 FUNC    GLOBAL DEFAULT     1 init_globals
+     6: 00000140     0 NOTYPE  GLOBAL PROTECTED   3 __start___cap_relocs
+     7: 00000140     0 NOTYPE  GLOBAL PROTECTED   3 __stop___cap_relocs
+     8: 000000d4     8 FUNC    GLOBAL DEFAULT     1 main
+     9: 000000dc     0 NOTYPE  GLOBAL DEFAULT     1 _start
+    10: 00000140     0 NOTYPE  GLOBAL DEFAULT     7 _stack_bottom
+    11: 00004140     0 NOTYPE  GLOBAL DEFAULT     7 _stack_top
+    12: 00000000     0 NOTYPE  GLOBAL DEFAULT     1 _text_start
+    13: 00000140     0 NOTYPE  GLOBAL DEFAULT     1 _text_end
+    14: 00000140     0 NOTYPE  GLOBAL DEFAULT     2 _data_start
+    15: 00000140     0 NOTYPE  GLOBAL DEFAULT     2 _data_end
+    16: 00000140     0 NOTYPE  GLOBAL DEFAULT     3 __start__cap_relocs
+    17: 00000140     0 NOTYPE  GLOBAL DEFAULT     3 __stop__cap_relocs
+    18: 00000140     0 NOTYPE  GLOBAL DEFAULT     4 __captable_start
+    19: 00000140     0 NOTYPE  GLOBAL DEFAULT     4 __captable_end
+    20: 00000940     0 NOTYPE  GLOBAL DEFAULT     5 _gp
+    21: 00000140     0 NOTYPE  GLOBAL DEFAULT     6 __bss_start
+    22: 00000140     0 NOTYPE  GLOBAL DEFAULT     6 __bss_end
+    23: 00004140     0 NOTYPE  GLOBAL DEFAULT     7 _end
+There are no section groups in this file.
