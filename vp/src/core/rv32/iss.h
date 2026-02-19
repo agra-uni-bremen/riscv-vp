@@ -198,7 +198,8 @@ struct ISS : public external_interrupt_target, public clint_interrupt_target, pu
 	rvfi_dii_trace_t rvfi_dii_output;
 	rvfi_dii_command_t rvfi_dii_input;
 	bool rvfi_instr_ready = false;
-	
+	bool rvfi_server_running = false;
+
 	bool trace = false;
 	bool shall_exit = false;
     bool ignore_wfi = false;
@@ -232,7 +233,7 @@ struct ISS : public external_interrupt_target, public clint_interrupt_target, pu
 	void exec_step();
 
 	void collect_RVFI_data();
-
+	void update_RVFI_data();
 	uint64_t _compute_and_get_current_cycles();
 
 	void init(instr_memory_if *instr_mem, data_memory_if *data_mem, clint_if *clint, uint32_t entrypoint, uint32_t sp);

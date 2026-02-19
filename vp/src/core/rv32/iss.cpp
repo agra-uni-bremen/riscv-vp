@@ -192,17 +192,22 @@ void ISS::exec_step() {
 
 		//pc = rvfi_dii_input.rvfi_dii_insn;
 		uint32_t mem_word = instr_mem->load_instr(pc);
+		if (rvfi_server_running == true)
 		if (rvfi_instr_ready == true)
 		{
-			std::cout << " getting instruction from testrig:  " << std::endl;
+			
+			std::cout << " getting instruction from testrig:  " <<rvfi_dii_input.rvfi_dii_insn<< std::endl;
 
 			instr = rvfi_dii_input.rvfi_dii_insn;
-			//rvfi_instr_ready = false;
+			rvfi_instr_ready = false;	
 
 		}
 		else{
-			instr = Instruction(mem_word);
+			//instr = Instruction(mem_word);
+			return;
 		}
+		else 
+			instr = Instruction(mem_word);
 
 	} catch (SimulationTrap &e) {
 #ifdef TESTRIG
@@ -283,42 +288,41 @@ void ISS::exec_step() {
 		}
 		puts("");
 	}
-	//ToDo (Khushboo): this pc - 4 is wrong. Need to find to the bug 
 	switch (Opcode::getType(op)) {
 
 			case Opcode::Type::R:
 
 				rvfi_dii_output.rvfi_dii_rd_wdata = regs[instr.rd()];
 				rvfi_dii_output.rvfi_dii_rd_addr = instr.rd();
-				rvfi_dii_output.rvfi_dii_pc_wdata = pc - 4 ;
+				rvfi_dii_output.rvfi_dii_pc_wdata = pc;
 				break;
 			case Opcode::Type::I:
 				
 				rvfi_dii_output.rvfi_dii_rd_wdata = regs[instr.rd()];
 				rvfi_dii_output.rvfi_dii_rd_addr = instr.rd();
-				rvfi_dii_output.rvfi_dii_pc_wdata = pc - 4;				
+				rvfi_dii_output.rvfi_dii_pc_wdata = pc;				
 				break;
 			case Opcode::Type::S:
-				rvfi_dii_output.rvfi_dii_pc_wdata = pc - 4 ;
+				rvfi_dii_output.rvfi_dii_pc_wdata = pc;
 				break;
 			case Opcode::Type::B:
 
-				rvfi_dii_output.rvfi_dii_pc_wdata = pc - 4;
+				rvfi_dii_output.rvfi_dii_pc_wdata = pc;
 			break;
 			case Opcode::Type::U:
 				rvfi_dii_output.rvfi_dii_rd_wdata = regs[instr.rd()];
 				rvfi_dii_output.rvfi_dii_rd_addr = instr.rd();
-				rvfi_dii_output.rvfi_dii_pc_wdata = pc - 4 ;
+				rvfi_dii_output.rvfi_dii_pc_wdata = pc ;
 				break;
 			case Opcode::Type::J:
 				rvfi_dii_output.rvfi_dii_rd_wdata = regs[instr.rd()];
 				rvfi_dii_output.rvfi_dii_rd_addr = instr.rd();
-				rvfi_dii_output.rvfi_dii_pc_wdata = pc - 4;
+				rvfi_dii_output.rvfi_dii_pc_wdata = pc;
 				break;
 			default:
 				rvfi_dii_output.rvfi_dii_rd_wdata = regs[instr.rd()];
 				rvfi_dii_output.rvfi_dii_rd_addr = instr.rd();
-				rvfi_dii_output.rvfi_dii_pc_wdata = pc - 4 ;							
+				rvfi_dii_output.rvfi_dii_pc_wdata = pc;							
 				break;
 		}
 	switch (op) {
@@ -3782,7 +3786,52 @@ void ISS::exec_step() {
         default:
             throw std::runtime_error("unknown opcode");
 	}
+	
+	switch (Opcode::getType(op)) {
+
+			case Opcode::Type::R:
+
+				rvfi_dii_output.rvfi_dii_rd_wdata = regs[instr.rd()];
+				rvfi_dii_output.rvfi_dii_rd_addr = instr.rd();
+				rvfi_dii_output.rvfi_dii_pc_wdata = pc;
+				break;
+			case Opcode::Type::I:
+				
+				rvfi_dii_output.rvfi_dii_rd_wdata = regs[instr.rd()];
+				rvfi_dii_output.rvfi_dii_rd_addr = instr.rd();
+				rvfi_dii_output.rvfi_dii_pc_wdata = pc;				
+				break;
+			case Opcode::Type::S:
+				rvfi_dii_output.rvfi_dii_pc_wdata = pc;
+				break;
+			case Opcode::Type::B:
+
+				rvfi_dii_output.rvfi_dii_pc_wdata = pc;
+			break;
+			case Opcode::Type::U:
+				rvfi_dii_output.rvfi_dii_rd_wdata = regs[instr.rd()];
+				rvfi_dii_output.rvfi_dii_rd_addr = instr.rd();
+				rvfi_dii_output.rvfi_dii_pc_wdata = pc ;
+				break;
+			case Opcode::Type::J:
+				rvfi_dii_output.rvfi_dii_rd_wdata = regs[instr.rd()];
+				rvfi_dii_output.rvfi_dii_rd_addr = instr.rd();
+				rvfi_dii_output.rvfi_dii_pc_wdata = pc;
+				break;
+			default:
+				rvfi_dii_output.rvfi_dii_rd_wdata = regs[instr.rd()];
+				rvfi_dii_output.rvfi_dii_rd_addr = instr.rd();
+				rvfi_dii_output.rvfi_dii_pc_wdata = pc;							
+				break;
+		}
 	//collect_RVFI_data();
+
+}
+void ISS::update_RVFI_data()
+{
+	//while most values are set by the end of the execstep, the value of x0 is reset after run_step which causes issues for testrig
+	// this is just a patch not a solution -- Think of some improvement -- Khushboo
+	rvfi_dii_output.rvfi_dii_rd_wdata = regs[instr.rd()];
 
 }
 void ISS::collect_RVFI_data() {
@@ -5452,12 +5501,7 @@ void ISS::run_step() {
 	last_pc = pc;
 	try {
 					
-		
-		std::cout << "into  exeec_step with testring"<< std::endl;
-
 		exec_step();
-		std::cout << "out of exeec_step with testring"<< std::endl;
-
 
 		auto x = compute_pending_interrupts();
 		if (x.target_mode != NoneMode) {
@@ -5490,9 +5534,10 @@ void ISS::run() {
 	// terminates
 
 	do {
-		std::cout << "Is this running?"<< std::endl;
-
+		//this is the cause of the pc missalignment:: Khushboo
+		//check from where it is called
 		run_step();
+
 	} while (status == CoreExecStatus::Runnable);
 
 	// force sync to make sure that no action is missed

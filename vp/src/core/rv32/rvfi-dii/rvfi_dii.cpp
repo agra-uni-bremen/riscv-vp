@@ -113,6 +113,7 @@ void rvfi_dii_t::execute_command(ISS *s) {
 	// Overwrite the processor's PC as the reset() writes it with default RSTVECTOR (0x10000)
 	// s->get_core(0)->get_state()->pc = 0x80000000;
 	s->pc = 0x80000000;
+	s->rvfi_server_running = true;
 
 	while (1) {
 		// Wait for a packet
@@ -164,6 +165,7 @@ void rvfi_dii_t::execute_command(ISS *s) {
 				s->rvfi_instr_ready = true;
 				try {
 					s->run_step();
+					s->update_RVFI_data();   			// to handle x0 related 
 					s->rvfi_instr_ready = false;
 
 				} catch (std::runtime_error &e) {
@@ -195,6 +197,7 @@ void rvfi_dii_t::execute_command(ISS *s) {
 			// The remote disconnected.
 			fprintf(stderr, "Received a quit command. Quitting.\n");
 			close(client_fd);
+			s->rvfi_server_running = false;
 			client_fd = 0;
 			exit(0);
 		}

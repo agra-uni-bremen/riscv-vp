@@ -1,15 +1,15 @@
-RISCV_PREFIX ?= /home/khqa/cheri/output/sdk/bin/
+RISCV_PREFIX ?= $(HOME)/cheri/output/sdk/bin/
 ARCH    ?= rv32ixcheri
 ABI     ?= il32pc64d
 ARCH_64    ?= rv64imafdxcheri
 ABI_64     ?= l64pc128d
 
-SYSROOT ?= /home/khqa/cheri/output/sdk/baremetal/baremetal-newlib-riscv32-purecap/riscv32-unknown-elf
+SYSROOT ?= $(HOME)/cheri/output/sdk/baremetal/baremetal-newlib-riscv32-purecap/riscv32-unknown-elf
 
-SYSROOT_64 ?= /home/khqa/cheri/output/sdk/sysroot-riscv64-purecap
+SYSROOT_64 ?= $(HOME)/cheri/output/sdk/sysroot-riscv64-purecap
 CHERI_INCLUDE = $(SYSROOT_64)/usr/include
 
-BUILTINS ?= /home/khqa/cheri/output/sdk/baremetal/baremetal-riscv32-purecap/lib/libclang_rt.builtins-riscv32.a
+BUILTINS ?= $(HOME)/cheri/output/sdk/baremetal/baremetal-riscv32-purecap/lib/libclang_rt.builtins-riscv32.a
 BUILTINS_64 ?= $(SYSROOT_64)/usr/lib64/libcompiler_rt.a
 
 override CC  = $(RISCV_PREFIX)clang
