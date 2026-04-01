@@ -163,6 +163,7 @@ void ISS::exec_step() {
 	cs.caps = cpc;
 	cs.tag = pc_tag;
 	std::cout << " Running exec_step  " << std::endl;
+	
 	static int run_count = 0; 
 #ifdef TESTRIG
 	//uint64_t pc_before = static_cast<uint64_t>(pc);
@@ -191,7 +192,10 @@ void ISS::exec_step() {
 		//rvfi.set_instr(instr.data()); //Set instruction word
 
 		//pc = rvfi_dii_input.rvfi_dii_insn;
-		uint32_t mem_word = instr_mem->load_instr(pc);
+					
+		std::cout << " load instruction "<< std::endl;
+
+		
 		if (rvfi_server_running == true)
 		if (rvfi_instr_ready == true)
 		{
@@ -204,11 +208,17 @@ void ISS::exec_step() {
 		}
 		else{
 			//instr = Instruction(mem_word);
+			std::cout << " do nothing:  " << std::endl;
+
 			return;
 		}
-		else 
-			instr = Instruction(mem_word);
+		else {
+			std::cout << " getting instruction from memory:  " << std::endl;
+					
+			uint32_t mem_word = instr_mem->load_instr(pc);
 
+			instr = Instruction(mem_word);
+		}
 	} catch (SimulationTrap &e) {
 #ifdef TESTRIG
 		//Send packet
@@ -235,7 +245,6 @@ void ISS::exec_step() {
             REQUIRE_ISA(C_ISA_EXT);
     } else {
 		op = instr.decode_normal(RV32);
-		std::cout << "value to pc " <<std::hex<< pc << std::endl;
 
 		rvfi_dii_output.rvfi_dii_insn = rvfi_dii_input.rvfi_dii_insn;                                           \
 		rvfi_dii_output.rvfi_dii_order = csrs.instret.reg;                                                  \
@@ -245,11 +254,8 @@ void ISS::exec_step() {
 		rvfi_dii_output.rvfi_dii_rs1_addr = instr.rs1();                                                        \
 		rvfi_dii_output.rvfi_dii_rs2_addr = instr.rs2();
 		pc += 4;
-		run_count ++;
 		rvfi_dii_output.rvfi_dii_pc_wdata = pc;                                                                 \
 
-		std::cout << "value to pc " <<std::hex<< pc << std::endl;
-		std::cout << "value to run_count " << run_count << std::endl;
 
 
 #ifdef TESTRIG
@@ -531,6 +537,10 @@ void ISS::exec_step() {
 			/*spandan--------------------*/
 			//When target register is int, target register should not
 			//retain Capability properties 
+			std::cout << "regs values "<< std::hex <<BIT_SLICE(regs.cheri[instr.rs1()], CAP_PERM_TOP, CAP_PERM_BOT) <<std::endl;
+
+			std::cout << "regs values "<< std::hex <<regs[instr.rd()] <<std::endl;
+
 			regs.cheri[instr.rd()] = 0;
 			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
 			/*spandan--------------------*/
@@ -549,11 +559,25 @@ void ISS::exec_step() {
 #endif
 			break;
 
-		case Opcode::CGETTYPE:
-			regs[instr.rd()] = BIT_SLICE(regs.cheri[instr.rs1()], CAP_OTYPE_TOP, CAP_OTYPE_BOT) | 0;
+		case Opcode::CGETTYPE:{
+			uint64_t  type = BIT_SLICE(regs.cheri[instr.rs1()], CAP_OTYPE_TOP, CAP_OTYPE_BOT) | 0;
+
+			if (reserve_otype(type) == true){
+				int64_t signed_val = ((int64_t)type << (64 - (CAP_OTYPE_TOP - CAP_OTYPE_BOT + 1))) >> (64 - (CAP_OTYPE_TOP - CAP_OTYPE_BOT + 1));
+    			regs[instr.rd()] = (uint64_t)signed_val;
+			}
+			else{
+			    regs[instr.rd()] = type  & ((1ULL << (CAP_OTYPE_TOP - CAP_OTYPE_BOT + 1)) - 1);
+
+			}
+
 			/*spandan--------------------*/
 			//When target register is int, target register should not
 			//retain Capability properties 
+			std::cout << "regs values "<< std::hex <<BIT_SLICE(regs.cheri[instr.rs1()], CAP_OTYPE_TOP, CAP_OTYPE_BOT) <<std::endl;
+
+			std::cout << "regs values "<< std::hex <<regs[instr.rd()] <<std::endl;
+
 			regs.cheri[instr.rd()] = 0;
 			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
 			/*spandan--------------------*/
@@ -570,6 +594,7 @@ void ISS::exec_step() {
 			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
 			rvfi.set_rs1_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rs1()])) );
 #endif
+			}
 			break;
 
 		case Opcode::CGETBASE:
@@ -577,6 +602,8 @@ void ISS::exec_step() {
 			/*spandan--------------------*/
 			//When target register is int, target register should not
 			//retain Capability properties 
+			std::cout << "regs values "<< std::hex <<regs[instr.rd()] <<std::endl;
+
 			regs.cheri[instr.rd()] = 0;
 			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
 			/*spandan--------------------*/
@@ -600,6 +627,8 @@ void ISS::exec_step() {
 			/*spandan--------------------*/
 			//When target register is int, target register should not
 			//retain Capability properties 
+			std::cout << "regs values "<< std::hex <<regs[instr.rd()] <<std::endl;
+
 			regs.cheri[instr.rd()] = 0;
 			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
 			/*spandan--------------------*/
@@ -692,7 +721,7 @@ void ISS::exec_step() {
 			break;
 
 		case Opcode::CGETFLAGS:
-			regs[instr.rd()] = 0x1;
+			regs[instr.rd()] = 0x0;
 			/*spandan--------------------*/
 			//When target register is int, target register should not
 			//retain Capability properties 
@@ -715,10 +744,25 @@ void ISS::exec_step() {
 			break;
 
 		case Opcode::CGETHIGH:
-			regs[instr.rd()] = static_cast<uint32_t>(regs.cheri[instr.rs1()]);
+		{
+			//regs[instr.rd()] = static_cast<uint32_t>(regs.cheri[instr.rs1()]);
+			uint64_t raw_bits = regs.cheri[instr.rs1()];
+
+    // Step 2: XOR with null_cap_bits to get memory encoding
+    		uint64_t null_cap_bits = 0x000FFD03; // CAP_IE = 15 → 0x00040000
+    		uint64_t mem_bits = raw_bits ^ null_cap_bits;
+
+    // Step 3: Extract [63:32] and zero-extend
+    		uint64_t high32 = (mem_bits >> 32) & 0xFFFFFFFFULL;
+    		regs[instr.rd()] = mem_bits;
 			/*spandan--------------------*/
 			//When target register is int, target register should not
 			//retain Capability properties 
+						std::cout << "regs values "<< raw_bits <<std::endl;
+									std::cout << "regs values "<< mem_bits <<std::endl;
+
+			std::cout << "regs values "<< std::hex <<regs[instr.rd()] <<std::endl;
+			
 			regs.cheri[instr.rd()] = 0;
 			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
 			/*spandan--------------------*/
@@ -735,7 +779,8 @@ void ISS::exec_step() {
 			rvfi.set_rd_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rd()])) );
 			rvfi.set_rs1_data( static_cast<uint64_t>(static_cast<uint32_t>(regs[instr.rs1()])) );
 #endif
-			break;
+		}	
+		break;
 
 		case Opcode::CGETTOP:
 			regs[instr.rd()] = get_top(regs[instr.rs1()], regs.cheri[instr.rs1()]);
@@ -1471,6 +1516,7 @@ void ISS::exec_step() {
 			cs.caps = cpre_ddc;
 			cs.tag = pre_ddc_tag;
 			uint32_t newlen = ((uint32_t)regs[instr.rs1()]);
+			
 
 			choice.len = true;
 			final = set_bounds(cs, newlen, choice);
@@ -1507,6 +1553,7 @@ void ISS::exec_step() {
 			cs.caps = cpre_ddc;
 			cs.tag = pre_ddc_tag;
 			uint32_t newlen = ((uint32_t)regs[instr.rs1()]);
+			std::cout << "newlen values "<< newlen<<std::endl;
 
 			choice.mask = true;
 			final = set_bounds(cs, newlen, choice);
@@ -1841,6 +1888,8 @@ void ISS::exec_step() {
 			cd.addr = link;
 
 			regs[instr.rd()] = (cd.addr);
+			std::cout << "pure cap jal return value "<< std::hex <<regs[instr.rd()] <<std::endl;
+
 			regs.cheri[instr.rd()] = replace_bits(cd.caps, CAP_OTYPE_BOT, CAP_OTYPE_TOP, Sentry);
 			if (cd.tag) regs.tags = SET_BIT( (regs.tags), (instr.rd()) );
 			else regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
@@ -1853,6 +1902,8 @@ void ISS::exec_step() {
 			pc = last_pc + instr.J_imm();
 			trap_check_pc_alignment();
 			regs[instr.rd()] = link;
+			std::cout << "pure cap not wokring jal return value "<< std::hex <<regs[instr.rd()] <<std::endl;
+
 			/*spandan--------------------*/
 			//For RISC-V instruction, target register should not
 			//retain Capability properties 
@@ -1895,6 +1946,8 @@ void ISS::exec_step() {
 			cd.addr = link;
 			
 			regs[instr.rd()] = (cd.addr);
+			std::cout << "pure cap jal return value "<< std::hex <<regs[instr.rd()] <<std::endl;
+
 			regs.cheri[instr.rd()] = replace_bits(cd.caps, CAP_OTYPE_BOT, CAP_OTYPE_TOP, Sentry);
 			if (link_tag) regs.tags = SET_BIT( (regs.tags), (instr.rd()) );
 			else regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
@@ -1912,6 +1965,8 @@ void ISS::exec_step() {
 			pc = (regs[instr.rs1()] + instr.I_imm()) & ~1;
 			trap_check_pc_alignment();
 			regs[instr.rd()] = link;
+			std::cout << "pure cap not wokring jal return value "<< std::hex <<regs[instr.rd()] <<std::endl;
+
 			/*spandan--------------------*/
 			//For RISC-V instruction, target register should not
 			//retain Capability properties 
@@ -3846,6 +3901,15 @@ void ISS::collect_RVFI_data() {
 		rvfi_dii_output.rvfi_dii_rs2_addr = instr.rs2();       
 
 }
+bool ISS::reserve_otype(int64_t type)
+{
+	type &= ((1ULL << (CAP_OTYPE_TOP - CAP_OTYPE_BOT + 1)) - 1);
+
+	if (type > (MAX_CAP_OTYPE - 1 ) - 4) // reserved otypes
+		return true;
+	else 
+		return false;
+}
 
 uint64_t ISS::_compute_and_get_current_cycles() {
 	assert(cycle_counter % cycle_time == sc_core::SC_ZERO_TIME);
@@ -4100,7 +4164,29 @@ void ISS::set_csr_value(uint32_t addr, uint32_t value) {
 			csrs.default_write32(addr, value);
 	}
 }
+/*
+	this function resets the state of registers so that the testrig works properly using the rvfi port
+*/
+void ISS::set_default_cap_rvfi()
+{	
 
+	std::cout << "default rvfi" << std::endl;
+
+	regs.regs[0] = 0;
+	regs.cheri[0] = (0b000000000000 << CAP_PERM_BOT) | (Unsealed << CAP_OTYPE_BOT) | (0b1 << CAP_IE) | \
+				   (0b1 << CAP_L7) | (0b1111 << CAP_T_BOT) | (0b01 << CAP_TE_BOT) | (0b000000 << CAP_B_BOT)| 0b11;
+	regs.tags = UNSET_BIT(regs.tags, 0);
+		
+	for (unsigned i = 1; i < regs.NUM_REGS; ++i) 
+	{
+		regs.regs[i] = 0;
+		regs.cheri[i] = (0b111111111111 << CAP_PERM_BOT) | (Unsealed << CAP_OTYPE_BOT) | (0b1 << CAP_IE) | \
+				   (0b1 << CAP_L7) | (0b1111 << CAP_T_BOT) | (0b01 << CAP_TE_BOT) | (0b000000 << CAP_B_BOT)| 0b11;
+		regs.tags = SET_BIT(regs.tags, i);
+			
+	}
+
+}
 /*spandan------------------------------------------------------------------*/
 void ISS::reset_core() {
 	std::cout << "resetting_core" << std::endl;
@@ -4222,11 +4308,13 @@ uint32_t ISS::get_base(uint32_t addr, uint32_t caps) {
 }
 
 
-uint32_t ISS::get_top(uint32_t addr, uint32_t caps) {
-	uint8_t T, T_5_2, B_5_2, T_5_0, B_5_0, T_7_6, B_7_6, L_cout, L_msb, E, Amid, R;
+uint64_t ISS::get_top(uint32_t addr, uint32_t caps) {
+	uint8_t T, B, T_5_2, B_5_2, T_5_0, B_5_0, T_7_6, B_7_6, L_cout, L_msb, E, Amid, R;
 	int8_t Bupper;
-	int8_t ct;
-	uint32_t t;
+	int8_t ct, cb;
+	int8_t diff_thigh_bhigh;
+	uint64_t t;
+	uint32_t b;
 
 	if (caps & (1 << CAP_IE)) {
 		E = (((caps >> CAP_L7) & 1) << 4) | ((BIT_SLICE(caps, CAP_TE_TOP, CAP_TE_BOT)) << 2) | BIT_RANGE(caps, CAP_BE_TOP, CAP_BE_BOT);
@@ -4240,6 +4328,7 @@ uint32_t ISS::get_top(uint32_t addr, uint32_t caps) {
 		B_7_6 = BIT_SLICE(caps, CAP_B_TOP, (CAP_B_TOP-1));
 		T_7_6 = B_7_6 + L_cout + L_msb;
 		T = (T_7_6 << 6) | (T_5_2 << 2) | 0;
+		B = (B_7_6 << 6) | (B_5_2 << 2) | 0; //required for cb calculation
 	}
 	else {
 		E = 0;
@@ -4253,6 +4342,7 @@ uint32_t ISS::get_top(uint32_t addr, uint32_t caps) {
 		B_7_6 = BIT_SLICE(caps, CAP_B_TOP, (CAP_B_TOP-1));
 		T_7_6 = B_7_6 + L_cout + L_msb;
 		T = (T_7_6 << 6) | T_5_0;
+		B = (B_7_6 << 6) | B_5_0; //required for cb calculation
 	}
 
 	assert (E<26);
@@ -4268,16 +4358,30 @@ uint32_t ISS::get_top(uint32_t addr, uint32_t caps) {
 	if (Amid < R) {
 		if (T < R) ct = 0;
 		else ct = -1;
+
+		if (B < R) cb = 0;
+		else cb = -1;
 	}
 	else {
 		if (T < R) ct = 1;
 		else ct = 0;
+
+		if (B < R) cb = 1;
+		else cb = 0;
 	}
 
-	if ( (E+CAP_B_TOP+1) > 31 )
+	if ( (E+CAP_B_TOP+1) > 31 ) {
 		t = T << E;
-	else
+		b = B << E;
+	}
+	else {
 		t = ((BIT_SLICE(addr, CAP_TOP, (E+CAP_B_TOP+1)) + ct) << (E+CAP_B_TOP+1)) | (T << E) | 0;
+		b = ((BIT_SLICE(addr, CAP_TOP, (E+CAP_B_TOP+1)) + cb) << (E+CAP_B_TOP+1)) | 0;
+	}
+
+	//b does not need to be exact, we only need the topmost bit
+	diff_thigh_bhigh = BIT_SLICE(t, ADDR_BITS, CAP_TOP) - BIT_SINGLE_P1(b, CAP_TOP);
+	if ( (E < 25) && (diff_thigh_bhigh > 1) ) t ^= (1u << ADDR_BITS); //invert the 32nd bit of t
 
 	return t;
 }
@@ -4285,6 +4389,11 @@ uint32_t ISS::get_top(uint32_t addr, uint32_t caps) {
 
 uint32_t ISS::get_len(uint32_t addr, uint32_t caps) {
 	uint64_t ltemp = get_top(addr, caps) - get_base(addr, caps);
+	if (ltemp <= 0)
+	{
+		std::cout << "Capability length not greater than 0" << std::endl;
+		raise_trap(EXC_INSTR_ACCESS_FAULT, instr.data());
+	}
 	assert (ltemp > 0);
 
 	if (ltemp > MAX_CAP_ADDR) return (static_cast<uint32_t>(MAX_CAP_ADDR));
@@ -4498,10 +4607,15 @@ SetBound_Ret ISS::set_bounds(Capability cs, uint32_t len, SetBound_flag choice) 
 	uint8_t Et, E;
 	uint32_t new_b = cs.addr;
 	uint32_t new_t = (cs.addr + len);
-
+	
 	//First find suitable E
-	Et = ADDR_BITS - (__builtin_clz(len >> CAP_B_TOP));
-	if ( (Et < 25) && \
+	if ((len >> CAP_B_TOP) == 0x0)
+		Et = 0;
+	else 
+		Et = ADDR_BITS - (__builtin_clz(len >> CAP_B_TOP));
+
+	
+	if ( (Et < 25) && (ADDR_BITS - (__builtin_clz(len)) - REG_FIELD_LEN >= 0) && \
 	(len >> (ADDR_BITS - (__builtin_clz(len)) - REG_FIELD_LEN)) == ((0b1 << REG_FIELD_LEN) - 1) )
 		E = Et + 1;
 	else E = Et;
@@ -5390,14 +5504,18 @@ void ISS::switch_to_trap_handler(PrivilegeLevel target_mode) {
 
 			pc = csrs.mtvec.get_base_address();
 
+			rvfi_dii_output.rvfi_dii_pc_wdata = pc;
 			if(pc == 0) {
 				if(error_on_zero_traphandler) {
 					throw std::runtime_error("[ISS] Took null trap handler in machine mode");
+					rvfi_dii_output.rvfi_dii_trap = true;
 				} else {
 					static bool once = true;
 					if (once)
 						std::cout << "[ISS] Warn: Taking trap handler in machine mode to 0x0, this is probably an error." << std::endl;
 					once = false;
+					rvfi_dii_output.rvfi_dii_trap = true;
+
 				}
 			}
 

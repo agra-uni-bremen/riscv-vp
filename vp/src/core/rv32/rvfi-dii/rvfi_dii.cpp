@@ -131,12 +131,15 @@ void rvfi_dii_t::execute_command(ISS *s) {
 		switch (command) {
 			case 0: {
 				s->rvfi_dii_output.rvfi_dii_halt = 1;
+
 				write_trace(&(s->rvfi_dii_output));
 				// // Zero the output trace for the next test
 				s->rvfi_dii_output = {};
 				// Reset the processor
 				s->reset_core();
 				mem.reset();
+				s->set_default_cap_rvfi(); 								//initialization for the  testrig. 
+
 				s->pc = 0x80000000;
 //				s->dbbcache.set_pc(s->pc);
 //				s->dbbcache.set_last_pc(s->pc);

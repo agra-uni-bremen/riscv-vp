@@ -234,6 +234,8 @@ struct ISS : public external_interrupt_target, public clint_interrupt_target, pu
 
 	void collect_RVFI_data();
 	void update_RVFI_data();
+	void set_default_cap_rvfi();
+	bool reserve_otype(int64_t  type);
 	uint64_t _compute_and_get_current_cycles();
 
 	void init(instr_memory_if *instr_mem, data_memory_if *data_mem, clint_if *clint, uint32_t entrypoint, uint32_t sp);
@@ -262,7 +264,7 @@ struct ISS : public external_interrupt_target, public clint_interrupt_target, pu
 	/*spandan------------------------------------------------------------*/
 	//CHERI
 	uint32_t get_base(uint32_t addr, uint32_t caps);
-	uint32_t get_top(uint32_t addr, uint32_t caps);
+	uint64_t get_top(uint32_t addr, uint32_t caps);
 	uint32_t get_len(uint32_t addr, uint32_t caps);
 	uint32_t replace_bits(uint32_t source, uint8_t from, uint8_t to, uint32_t replacement);
 	bool set_offset(Capability cs1, int64_t rs2, bool setoffset);

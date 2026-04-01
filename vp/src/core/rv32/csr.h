@@ -11,8 +11,8 @@
 
 /*spandan--------------------------------------------------------------------*/
 //CHERI capability structure
-#define CAP_TOP 31
-#define CAP_BOT 0
+#define CAP_TOP 31                //one capibility is od Xlen which is 32 bit in 
+#define CAP_BOT 0				  // start value of the capability
 #define CAP_BE_TOP 1
 #define CAP_BE_BOT 0
 #define CAP_B_TOP 7
@@ -22,11 +22,11 @@
 #define CAP_T_TOP 13
 #define CAP_T_BOT 10
 #define CAP_L7 14
-#define CAP_IE 15
-#define CAP_OTYPE_TOP 19
-#define CAP_OTYPE_BOT 16
-#define CAP_PERM_TOP 31
-#define CAP_PERM_BOT 20
+#define CAP_IE 15				
+#define CAP_OTYPE_TOP 19		// otype field top     4 bits from bit 19 - 16 make up the object type field
+#define CAP_OTYPE_BOT 16		// otype field bottom
+#define CAP_PERM_TOP 31 		//permission top      12 top bits of capability make the permission 
+#define CAP_PERM_BOT 20			//permission bottom
 #define R_TOP 7
 #define R_BOT 5
 #define CAP_ID_TOP 10
