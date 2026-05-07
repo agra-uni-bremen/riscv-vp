@@ -6,7 +6,7 @@
 #include <boost/lexical_cast.hpp>
 
 using namespace rv32;
-
+//for sanity check in comparisons.. 
 #define RAISE_ILLEGAL_INSTRUCTION() raise_trap(EXC_ILLEGAL_INSTR, instr.data());
 
 #define REQUIRE_ISA(X)          \
@@ -53,7 +53,7 @@ int regcolors[] = {
 
 RegFile::RegFile() {
 	memset(regs, 0, sizeof(regs));
-	memset(cheri, 0, sizeof(cheri)); //spandan
+	memset(cheri, 0, sizeof(cheri)); //spandan need to add null initiliztion
 	memset(&tags, 0, sizeof(uint32_t)); //spandan
 }
 
@@ -749,7 +749,7 @@ void ISS::exec_step() {
 			uint64_t raw_bits = regs.cheri[instr.rs1()];
 
     // Step 2: XOR with null_cap_bits to get memory encoding
-    		uint64_t null_cap_bits = 0x000FFD03; // CAP_IE = 15 → 0x00040000
+    		uint64_t null_cap_bits = 0x000FC202; // CAP_IE = 15 → 0x00040000
     		uint64_t mem_bits = raw_bits ^ null_cap_bits;
 
     // Step 3: Extract [63:32] and zero-extend
@@ -1047,7 +1047,8 @@ void ISS::exec_step() {
 			SetBound_Ret final;
 			SetBound_flag choice;
 			bool neu_tag = 1, final_tag;
-			uint32_t b, t;
+			uint32_t b; 
+			uint64_t t;
 			uint32_t rs2 = static_cast<uint32_t>(regs[instr.rs2()]);
 			cs1.addr = static_cast<uint32_t>(regs[instr.rs1()]);
 			cs1.caps = regs.cheri[instr.rs1()];
@@ -1089,7 +1090,8 @@ void ISS::exec_step() {
 			SetBound_Ret final;
 			SetBound_flag choice;
 			bool neu_tag = 1, final_tag;
-			uint32_t b, t;
+			uint32_t b; 
+			uint64_t t;
 			uint32_t rs2 = static_cast<uint32_t>(regs[instr.rs2()]);
 			cs1.addr = static_cast<uint32_t>(regs[instr.rs1()]);
 			cs1.caps = regs.cheri[instr.rs1()];
@@ -1132,7 +1134,8 @@ void ISS::exec_step() {
 			SetBound_Ret final;
 			SetBound_flag choice;
 			bool neu_tag = 1, final_tag;
-			uint32_t b, t;
+			uint32_t b; 
+			uint64_t t;
 			uint32_t rs2 = static_cast<uint32_t>(instr.I_imm());
 			cs1.addr = static_cast<uint32_t>(regs[instr.rs1()]);
 			cs1.caps = regs.cheri[instr.rs1()];
@@ -1284,7 +1287,7 @@ void ISS::exec_step() {
 			uint32_t cs1_caps = regs.cheri[instr.rs1()];
 			bool cs2_tag = ( BIT_SINGLE( (regs.tags), (instr.rs2()) ) > 0 );
 			uint32_t cs2_base = get_base(cs2_addr, cs2_caps);
-			uint32_t cs2_top = get_top(cs2_addr, cs2_caps);
+			uint64_t cs2_top = get_top(cs2_addr, cs2_caps);
 			uint8_t cs1_otype = BIT_SLICE(cs1_caps, CAP_OTYPE_TOP, CAP_OTYPE_BOT);
 
 			bool passthrough = not(cs2_tag) || (cs1_otype != Unsealed) || (cs2_addr < cs2_base) || \
@@ -1377,7 +1380,8 @@ void ISS::exec_step() {
 
 
 		case Opcode::CTESTSUBSET: {
-			uint32_t cs1_perms, cs2_perms, cs1_base, cs2_base, cs1_top, cs2_top;
+			uint32_t cs1_perms, cs2_perms, cs1_base, cs2_base;
+			uint64_t cs1_top, cs2_top;
 			uint8_t cs1_otype, cs2_otype;
 			Capability cs1, cs2;
 
@@ -1553,7 +1557,6 @@ void ISS::exec_step() {
 			cs.caps = cpre_ddc;
 			cs.tag = pre_ddc_tag;
 			uint32_t newlen = ((uint32_t)regs[instr.rs1()]);
-			std::cout << "newlen values "<< newlen<<std::endl;
 
 			choice.mask = true;
 			final = set_bounds(cs, newlen, choice);
@@ -2844,7 +2847,20 @@ void ISS::exec_step() {
 
 		case Opcode::EBREAK: {
 			// TODO: also raise trap and let the SW deal with it?
-			status = CoreExecStatus::HitBreakpoint;
+			switch (prv) {
+					case MachineMode:
+						raise_trap(EXC_BREAKPOINT, last_pc);
+						break;
+					case SupervisorMode:
+						raise_trap(EXC_BREAKPOINT, last_pc);
+						break;
+					case UserMode:
+						raise_trap(EXC_BREAKPOINT, last_pc);
+						break;
+					default:
+						throw std::runtime_error("unknown privilege level " + std::to_string(prv));
+				}
+			//status = CoreExecStatus::HitBreakpoint;
 		} break;
 
 		case Opcode::CSRRW: {
@@ -3778,16 +3794,19 @@ void ISS::exec_step() {
         case Opcode::URET:
             if (!csrs.misa.has_user_mode_extension())
                 raise_trap(EXC_ILLEGAL_INSTR, instr.data());
+			rvfi_dii_output.rvfi_dii_trap = 1;
             return_from_trap_handler(UserMode);
             break;
 
         case Opcode::SRET:
             if (!csrs.misa.has_supervisor_mode_extension() || (s_mode() && csrs.mstatus.fields.tsr))
                 raise_trap(EXC_ILLEGAL_INSTR, instr.data());
+			rvfi_dii_output.rvfi_dii_intr = 1;
             return_from_trap_handler(SupervisorMode);
             break;
 
         case Opcode::MRET:
+			rvfi_dii_output.rvfi_dii_intr = 1;
             return_from_trap_handler(MachineMode);
             break;
 
@@ -4174,14 +4193,14 @@ void ISS::set_default_cap_rvfi()
 
 	regs.regs[0] = 0;
 	regs.cheri[0] = (0b000000000000 << CAP_PERM_BOT) | (Unsealed << CAP_OTYPE_BOT) | (0b1 << CAP_IE) | \
-				   (0b1 << CAP_L7) | (0b1111 << CAP_T_BOT) | (0b01 << CAP_TE_BOT) | (0b000000 << CAP_B_BOT)| 0b11;
+				   (0b1 << CAP_L7) | (0b0000 << CAP_T_BOT) | (0b10 << CAP_TE_BOT) | (0b000000 << CAP_B_BOT)| 0b10;
 	regs.tags = UNSET_BIT(regs.tags, 0);
 		
 	for (unsigned i = 1; i < regs.NUM_REGS; ++i) 
 	{
 		regs.regs[i] = 0;
 		regs.cheri[i] = (0b111111111111 << CAP_PERM_BOT) | (Unsealed << CAP_OTYPE_BOT) | (0b1 << CAP_IE) | \
-				   (0b1 << CAP_L7) | (0b1111 << CAP_T_BOT) | (0b01 << CAP_TE_BOT) | (0b000000 << CAP_B_BOT)| 0b11;
+				   (0b1 << CAP_L7) | (0b0000 << CAP_T_BOT) | (0b10 << CAP_TE_BOT) | (0b000000 << CAP_B_BOT)| 0b10;
 		regs.tags = SET_BIT(regs.tags, i);
 			
 	}
@@ -4220,6 +4239,22 @@ void ISS::reset_core() {
 	csrs.utval.cheri = (0b0 << CAP_PERM_BOT) | (Unsealed << CAP_OTYPE_BOT) | (0b1 << CAP_IE) | \
 					 (0b1 << CAP_L7) | (0b1111 << CAP_T_BOT) | (0b10 << CAP_TE_BOT) | 0b1;
 	csrs.utval.tag = false;
+
+	csrs.mepc.reg = 0;
+	csrs.mepc.cheri = (0b111111111101 << CAP_PERM_BOT) | (Unsealed << CAP_OTYPE_BOT) | (0b1 << CAP_IE) | \
+					 (0b1 << CAP_L7) | (0b1111 << CAP_T_BOT) | (0b10 << CAP_TE_BOT) | 0b1; //spandan
+	csrs.mepc.tag = false; //spandan
+
+	csrs.sepc.reg = 0;
+	csrs.sepc.cheri = (0b111111111101 << CAP_PERM_BOT) | (Unsealed << CAP_OTYPE_BOT) | (0b1 << CAP_IE) | \
+					 (0b1 << CAP_L7) | (0b1111 << CAP_T_BOT) | (0b10 << CAP_TE_BOT) | 0b1; //spandan
+	csrs.sepc.tag = false; //spandan
+
+	csrs.uepc.reg = 0;
+	csrs.uepc.cheri = (0b111111111101 << CAP_PERM_BOT) | (Unsealed << CAP_OTYPE_BOT) | (0b1 << CAP_IE) | \
+					 (0b1 << CAP_L7) | (0b1111 << CAP_T_BOT) | (0b10 << CAP_TE_BOT) | 0b1; //spandan
+	csrs.sepc.tag = false; //spandan
+
 
 	//mem->reset_mem();
 }
@@ -4282,7 +4317,7 @@ uint32_t ISS::get_base(uint32_t addr, uint32_t caps) {
 		B = BIT_RANGE(caps, CAP_B_TOP, CAP_BE_BOT);
 	}
 
-	assert (E<26);
+	assert (E<27);
 
 	Bupper = BIT_SLICE(B, R_TOP, R_BOT);
 	//As E+CAP_B_TOP might exceed 31
@@ -4345,7 +4380,7 @@ uint64_t ISS::get_top(uint32_t addr, uint32_t caps) {
 		B = (B_7_6 << 6) | B_5_0; //required for cb calculation
 	}
 
-	assert (E<26);
+	assert (E<27);
 	assert (L_msb==1 || L_msb==0);
 	assert (L_cout==1 || L_cout==0);
 
@@ -4371,7 +4406,7 @@ uint64_t ISS::get_top(uint32_t addr, uint32_t caps) {
 	}
 
 	if ( (E+CAP_B_TOP+1) > 31 ) {
-		t = T << E;
+		t =(uint64_t)(T) << E;
 		b = B << E;
 	}
 	else {
@@ -4396,7 +4431,7 @@ uint32_t ISS::get_len(uint32_t addr, uint32_t caps) {
 	}
 	assert (ltemp > 0);
 
-	if (ltemp > MAX_CAP_ADDR) return (static_cast<uint32_t>(MAX_CAP_ADDR));
+	if (ltemp > (uint64_t)MAX_CAP_ADDR) return (static_cast<uint32_t>(MAX_CAP_ADDR));
 	else return (static_cast<uint32_t>(ltemp));
 }
 
@@ -4488,7 +4523,7 @@ bool ISS::set_offset(Capability cs1, int64_t rs2, bool setoffset) {
 Capability ISS::seal_cap(Capability cs1, Capability cs2) {
 	Capability neu;
 	uint32_t cs2_base = get_base(cs2.addr, cs2.caps);
-	uint32_t cs2_top = get_top(cs2.addr, cs2.caps);
+	uint64_t cs2_top = get_top(cs2.addr, cs2.caps);
 	uint8_t cs1_otype = BIT_SLICE(cs1.caps, CAP_OTYPE_TOP, CAP_OTYPE_BOT);
 	uint8_t cs2_otype = BIT_SLICE(cs2.caps, CAP_OTYPE_TOP, CAP_OTYPE_BOT);
 	uint32_t cs2_perms = BIT_SLICE(cs2.caps, CAP_PERM_TOP, CAP_PERM_BOT);
@@ -4512,7 +4547,7 @@ Capability ISS::unseal_cap(Capability cs1, Capability cs2) {
 	Capability neu;
 	uint32_t neu_perms;
 	uint32_t cs2_base = get_base(cs2.addr, cs2.caps);
-	uint32_t cs2_top = get_top(cs2.addr, cs2.caps);
+	uint64_t cs2_top = get_top(cs2.addr, cs2.caps);
 	uint8_t cs1_otype = BIT_SLICE(cs1.caps, CAP_OTYPE_TOP, CAP_OTYPE_BOT);
 	uint8_t cs2_otype = BIT_SLICE(cs2.caps, CAP_OTYPE_TOP, CAP_OTYPE_BOT);
 	uint32_t cs1_perms = BIT_SLICE(cs1.caps, CAP_PERM_TOP, CAP_PERM_BOT);
@@ -4575,7 +4610,7 @@ bool ISS::cap_inbounds(Capability cs) {
 		B = (B_7_6 << (CAP_B_TOP - 1)) | (B_5_0 << CAP_BE_BOT) | 0;
 	}
 
-	assert (E<26);
+	assert (E<27);
 	assert (L_msb==1 || L_msb==0);
 	assert (L_cout==1 || L_cout==0);
 
@@ -4671,10 +4706,12 @@ Capability ISS::build_cap(Capability cs1, Capability cs2) {
 	SetBound_Ret final;
 	SetBound_flag choice;
 	bool requestedSentry, subset, derivable;
-	uint32_t requestedBase, requestedTop;
+	uint32_t requestedBase;
+	uint64_t requestedTop;
 	int64_t requestedLen;
 	uint32_t requestedPerms, authorityPerms;
-	uint32_t authorityBase, authorityTop;
+	uint32_t authorityBase;
+	uint64_t authorityTop;
 
 	requestedCap.tag = true;
 	requestedCap.caps = cs2.caps;
@@ -4857,9 +4894,9 @@ void ISS::check_jalr_exceptions(uint32_t regnum, Capability cs1, int32_t imm, rv
 	uint32_t xtval_reg = replace_bits( (csrs.mtval.reg), CAP_ID_BOT, CAP_ID_TOP, regnum);
 	uint32_t cs1_perms = BIT_SLICE( (cs1.caps), CAP_PERM_TOP, CAP_PERM_BOT);
 	uint32_t cs1_base = get_base((cs1.addr), (cs1.caps));
-	uint32_t cs1_top = get_top((cs1.addr), (cs1.caps));
+	uint64_t cs1_top = get_top((cs1.addr), (cs1.caps));
 	uint8_t cs1_otype = BIT_SLICE( (cs1.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT );
-	int64_t basecheck = static_cast<int64_t>(cs1.addr) + imm;
+	uint64_t basecheck = (uint64_t)cs1.addr + (int64_t)(int32_t)imm;
 
 	if (not(cs1.tag)) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_TAG_VIOLATE);
@@ -4890,8 +4927,8 @@ void ISS::check_jalr_exceptions(uint32_t regnum, Capability cs1, int32_t imm, rv
 void ISS::check_jal_exceptions(uint32_t regnum, Capability cd, int32_t imm, rvfi_dii_trace_t* trace) {
 	uint32_t xtval_reg = replace_bits( (csrs.mtval.reg), CAP_ID_BOT, CAP_ID_TOP, regnum);
 	uint32_t cd_base = get_base((cd.addr), (cd.caps));
-	uint32_t cd_top = get_top((cd.addr), (cd.caps));
-	int64_t basecheck = static_cast<int64_t>(cd.addr) + imm;
+	uint64_t cd_top = get_top((cd.addr), (cd.caps));
+	int64_t basecheck = cd.addr + static_cast<uint32_t>(imm);;
 
 	if ( basecheck < cd_base ){
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
@@ -4910,7 +4947,7 @@ void ISS::check_ltags_exceptions(uint32_t regnum, Capability cs1, rvfi_dii_trace
 	uint32_t xtval_reg = replace_bits( (csrs.mtval.reg), CAP_ID_BOT, CAP_ID_TOP, regnum);
 	uint32_t cs1_perms = BIT_SLICE( (cs1.caps), CAP_PERM_TOP, CAP_PERM_BOT);
 	uint32_t cs1_base = get_base((cs1.addr), (cs1.caps));
-	uint32_t cs1_top = get_top((cs1.addr), (cs1.caps));
+	uint64_t cs1_top = get_top((cs1.addr), (cs1.caps));
 	uint8_t cs1_otype = BIT_SLICE( (cs1.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT );
 
 	if (not(cs1.tag)) {
@@ -4951,7 +4988,7 @@ void ISS::check_fetch_exceptions(uint32_t regnum, Capability cs, rvfi_dii_trace_
 	uint32_t xtval_reg = replace_bits( (csrs.mtval.reg), CAP_ID_BOT, CAP_ID_TOP, regnum);
 	uint32_t cs_perms = BIT_SLICE( (cs.caps), CAP_PERM_TOP, CAP_PERM_BOT);
 	uint32_t cs_base = get_base((cs.addr), (cs.caps));
-	uint32_t cs_top = get_top((cs.addr), (cs.caps));
+	uint64_t cs_top = get_top((cs.addr), (cs.caps));
 	uint8_t cs_otype = BIT_SLICE( (cs.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT );
 	int64_t basecheck = static_cast<int64_t>(cs.addr);
 
@@ -4989,7 +5026,7 @@ void ISS::check_clc_exceptions(uint32_t regnum, Capability cs1, int64_t imm, rvf
 	uint32_t xtval_reg = replace_bits( (csrs.mtval.reg), CAP_ID_BOT, CAP_ID_TOP, regnum);
 	uint32_t cs1_perms = BIT_SLICE( (cs1.caps), CAP_PERM_TOP, CAP_PERM_BOT);
 	uint32_t cs1_base = get_base((cs1.addr), (cs1.caps));
-	uint32_t cs1_top = get_top((cs1.addr), (cs1.caps));
+	uint64_t cs1_top = get_top((cs1.addr), (cs1.caps));
 	uint8_t cs1_otype = BIT_SLICE( (cs1.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT );
 	int64_t basecheck = static_cast<int64_t>(cs1.addr) + imm;
 
@@ -5022,7 +5059,7 @@ void ISS::check_dataload_exceptions(uint32_t regnum, Capability cs1, uint8_t siz
 	uint32_t xtval_reg = replace_bits( (csrs.mtval.reg), CAP_ID_BOT, CAP_ID_TOP, regnum);
 	uint32_t cs1_perms = BIT_SLICE( (cs1.caps), CAP_PERM_TOP, CAP_PERM_BOT);
 	uint32_t cs1_base = get_base((cs1.addr), (cs1.caps));
-	uint32_t cs1_top = get_top((cs1.addr), (cs1.caps));
+	uint64_t cs1_top = get_top((cs1.addr), (cs1.caps));
 	uint8_t cs1_otype = BIT_SLICE( (cs1.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT );
 	int64_t basecheck = static_cast<int64_t>(cs1.addr) + imm;
 
@@ -5059,7 +5096,7 @@ void ISS::check_csc_exceptions(uint32_t regnum1, uint32_t regnum2, Capability cs
 	uint8_t cs1_otype = BIT_SLICE( (cs1.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT );
 
 	uint32_t cs1_base = get_base((cs1.addr), (cs1.caps));
-	uint32_t cs1_top = get_top((cs1.addr), (cs1.caps));
+	uint64_t cs1_top = get_top((cs1.addr), (cs1.caps));
 	int64_t basecheck = static_cast<int64_t>(cs1.addr) + imm;
 
 	if (not(cs1.tag)) {
@@ -5105,7 +5142,7 @@ void ISS::check_datastore_exceptions(uint32_t regnum, Capability cs1, uint8_t si
 	uint32_t xtval_reg = replace_bits( (csrs.mtval.reg), CAP_ID_BOT, CAP_ID_TOP, regnum);
 	uint32_t cs1_perms = BIT_SLICE( (cs1.caps), CAP_PERM_TOP, CAP_PERM_BOT);
 	uint32_t cs1_base = get_base((cs1.addr), (cs1.caps));
-	uint32_t cs1_top = get_top((cs1.addr), (cs1.caps));
+	uint64_t cs1_top = get_top((cs1.addr), (cs1.caps));
 	uint8_t cs1_otype = BIT_SLICE( (cs1.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT );
 	int64_t basecheck = static_cast<int64_t>(cs1.addr) + imm;
 
@@ -5143,7 +5180,7 @@ void ISS::check_invoke_exceptions(uint32_t regnum1, uint32_t regnum2, Capability
 	uint8_t cs2_otype = BIT_SLICE( (cs2.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT );
 
 	uint32_t cs1_base = get_base((cs1.addr), (cs1.caps));
-	uint32_t cs1_top = get_top((cs1.addr), (cs1.caps));
+	uint64_t cs1_top = get_top((cs1.addr), (cs1.caps));
 
 	if (not(cs1.tag)) {
 		xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_TAG_VIOLATE);
@@ -5274,6 +5311,7 @@ void ISS::fp_require_not_off() {
 }
 
 void ISS::return_from_trap_handler(PrivilegeLevel return_mode) {
+	
 	switch (return_mode) {
 		case MachineMode:
 			prv = csrs.mstatus.fields.mpp;
@@ -5542,7 +5580,7 @@ void ISS::switch_to_trap_handler(PrivilegeLevel target_mode) {
 			csrs.mstatus.fields.spie = csrs.mstatus.fields.sie;
 			csrs.mstatus.fields.sie = 0;
 			csrs.mstatus.fields.spp = pp;
-
+			//not in spandans implementation
 			pc = csrs.stvec.get_base_address();
 
 			if (csrs.scause.fields.interrupt && csrs.stvec.fields.mode == csr_mtvec::Mode::Vectored)
@@ -5568,7 +5606,7 @@ void ISS::switch_to_trap_handler(PrivilegeLevel target_mode) {
 
 			csrs.mstatus.fields.upie = csrs.mstatus.fields.uie;
 			csrs.mstatus.fields.uie = 0;
-
+			// not in spandans implementaion
 			pc = csrs.utvec.get_base_address();
 
 			if (csrs.ucause.fields.interrupt && csrs.utvec.fields.mode == csr_mtvec::Mode::Vectored)
