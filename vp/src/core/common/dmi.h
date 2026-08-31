@@ -208,11 +208,21 @@ class MemoryDMI {
 		// touched by [addr, addr+sizeof(T)-1], same as a real capability
 		// store already relies on alignment (is_cap_not_aligned) to avoid
 		// needing this at all.
-		uint64_t last_byte = addr + sizeof(T) - 1;
+		//
+		// Both calls are unconditional, not gated behind "do these two
+		// addresses actually fall in different granules" -- set_tag(X,
+		// false) is idempotent, so a redundant second clear on the common
+		// (non-crossing) case is harmless. Deliberately not a branch: this
+		// VP's extraction pipeline tracks each array write by the literal
+		// syntactic form of its index expression, so a conditional second
+		// write whose "otherwise unchanged" fallback needs to know it
+		// might alias with an earlier, differently-spelled write to the
+		// same array is exactly the shape that pipeline can't yet resolve
+		// correctly (confirmed directly, formal/, 2026-09-01) -- two
+		// unconditional statements sidesteps that rather than depending on
+		// alias analysis that doesn't exist yet.
 		set_tag(addr, false);
-		if ((addr - start) / BYTES_PER_TAG != (last_byte - start) / BYTES_PER_TAG) {
-			set_tag(last_byte, false);
-		}
+		set_tag(addr + sizeof(T) - 1, false);
 		T *dst = get_mem_ptr_to_global_addr<T>(addr);
 		memcpy(dst, &value, sizeof(value));
 	}
