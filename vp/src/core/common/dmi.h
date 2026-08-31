@@ -201,7 +201,18 @@ class MemoryDMI {
 	void store(uint64_t addr, T value) {
 		static_assert(std::is_integral<T>::value, "integer type required");
 
-		set_tag(addr, false); //spandan: when data is stored, tag is set to 0 (needed?)
+		// A store isn't guaranteed to land inside one BYTES_PER_TAG-aligned
+		// granule -- clearing only addr's own granule leaves a second,
+		// adjacent granule's tag (and stale capability metadata) intact
+		// whenever this store's bytes spill into it. Clear both granules
+		// touched by [addr, addr+sizeof(T)-1], same as a real capability
+		// store already relies on alignment (is_cap_not_aligned) to avoid
+		// needing this at all.
+		uint64_t last_byte = addr + sizeof(T) - 1;
+		set_tag(addr, false);
+		if ((addr - start) / BYTES_PER_TAG != (last_byte - start) / BYTES_PER_TAG) {
+			set_tag(last_byte, false);
+		}
 		T *dst = get_mem_ptr_to_global_addr<T>(addr);
 		memcpy(dst, &value, sizeof(value));
 	}
