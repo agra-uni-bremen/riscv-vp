@@ -2696,10 +2696,13 @@ void ISS::exec_step() {
 			check_dataload_exceptions( 33, cs1, 1, offset, &rvfi_dii_output );
 
 			regs[instr.rd()] = mem->load_ubyte(addr);
-			
+
 			rvfi_dii_output.rvfi_dii_mem_addr = cs1.addr;
 			rvfi_dii_output.rvfi_dii_mem_rdata = regs[instr.rd()];
 			rvfi_dii_output.rvfi_dii_mem_rmask = (1ULL << (1)) - 1;
+
+			regs.cheri[instr.rd()] = 0;
+			regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
 		} break;
 
 		case Opcode::LHU: {
