@@ -4535,7 +4535,7 @@ Capability ISS::seal_cap(Capability cs1, Capability cs2) {
 					 (cs2.addr >= cs2_base) && (cs2.addr < cs2_top) && (cs2.addr < MAX_CAP_OTYPE) );
 
 	neu.tag = 1;
-	if ((cs1_otype != Unsealed) && !(permitted)) neu.tag = 0;
+	if (!(permitted)) neu.tag = 0;
 
 	neu.addr = cs1.addr;
 	neu.caps = cs1.caps & REPLACEMENT_MASK(CAP_OTYPE_BOT, CAP_OTYPE_TOP);
