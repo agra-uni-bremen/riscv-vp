@@ -1060,7 +1060,7 @@ void ISS::exec_step() {
 				//Check if requested base and top are valid
 				b = get_base(cs1.addr, cs1.caps);
 				t = get_top(cs1.addr, cs1.caps);
-				final_tag = (((cs1.addr) >= b) && ((cs1.addr + rs2) <= t));
+				final_tag = (((cs1.addr) >= b) && ((static_cast<uint64_t>(cs1.addr) + rs2) <= t));
 				
 				if (final_tag) regs.tags = SET_BIT( (regs.tags), (instr.rd()) );
 				else regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
@@ -1103,7 +1103,7 @@ void ISS::exec_step() {
 				//Check if requested base and top are valid
 				b = get_base(cs1.addr, cs1.caps);
 				t = get_top(cs1.addr, cs1.caps);
-				final_tag = (((cs1.addr) >= b) && ((cs1.addr + rs2) <= t));
+				final_tag = (((cs1.addr) >= b) && ((static_cast<uint64_t>(cs1.addr) + rs2) <= t));
 
 				if (final_tag) regs.tags = SET_BIT( (regs.tags), (instr.rd()) );
 				else regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
@@ -1147,7 +1147,7 @@ void ISS::exec_step() {
 				//Check if requested base and top are valid
 				b = get_base(cs1.addr, cs1.caps);
 				t = get_top(cs1.addr, cs1.caps);
-				final_tag = (((cs1.addr) >= b) && ((cs1.addr + rs2) <= t));
+				final_tag = (((cs1.addr) >= b) && ((static_cast<uint64_t>(cs1.addr) + rs2) <= t));
 
 				if (final_tag) regs.tags = SET_BIT( (regs.tags), (instr.rd()) );
 				else regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
