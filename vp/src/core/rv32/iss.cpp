@@ -5675,6 +5675,8 @@ void ISS::run_step() {
 	// (reset it after every instruction, instead of checking *rd != zero*
 	// before every register write)
 	regs.regs[regs.zero] = 0;
+	regs.cheri[regs.zero] = 0;
+	regs.tags = UNSET_BIT( (regs.tags), (regs.zero) );
 
 	// Do not use a check *pc == last_pc* here. The reason is that due to
 	// interrupts *pc* can be set to *last_pc* accidentally (when jumping back
