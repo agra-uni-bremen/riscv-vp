@@ -1070,6 +1070,12 @@ void ISS::exec_step() {
 			choice.len = false;
 			choice.mask = false;
 			final = set_bounds(cs1,rs2,choice);
+			if (neu_tag && final_tag) {
+				uint32_t final_b = get_base(final.cd.addr, final.cd.caps);
+				uint64_t final_t = get_top(final.cd.addr, final.cd.caps);
+				if (!((final_b >= b) && (final_t <= t)))
+					regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			}
 			regs[instr.rd()] = final.cd.addr;
 			regs.cheri[instr.rd()] = final.cd.caps;
 
@@ -1157,6 +1163,12 @@ void ISS::exec_step() {
 			choice.len = false;
 			choice.mask = false;
 			final = set_bounds(cs1,rs2,choice);
+			if (neu_tag && final_tag) {
+				uint32_t final_b = get_base(final.cd.addr, final.cd.caps);
+				uint64_t final_t = get_top(final.cd.addr, final.cd.caps);
+				if (!((final_b >= b) && (final_t <= t)))
+					regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
+			}
 			regs[instr.rd()] = final.cd.addr;
 			regs.cheri[instr.rd()] = final.cd.caps;
 
