@@ -1375,6 +1375,10 @@ void ISS::exec_step() {
 		case Opcode::CMOVE:
 			regs[instr.rd()] = regs[instr.rs1()];
 			regs.cheri[instr.rd()] = regs.cheri[instr.rs1()];
+			if (BIT_SINGLE_P1( (regs.tags), (instr.rs1()) ))
+				regs.tags = SET_BIT( (regs.tags), (instr.rd()) );
+			else
+				regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
 
 #ifdef TESTRIG
 			rvfi_dii_output.rvfi_dii_rd_addr = static_cast<uint8_t>(instr.rd());
