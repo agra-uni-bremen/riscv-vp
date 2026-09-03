@@ -4494,14 +4494,19 @@ bool ISS::set_offset(Capability cs1, int64_t rs2, bool setoffset) {
 
 			if (inrange) {
 				//InLimit test
-				if (setoffset) diff = ((~((1 >> 5) | B_4_0)) + 1);
-				else {
 				Bupper = BIT_SLICE(cs1.caps, R_TOP, R_BOT);
+				R = (static_cast<uint8_t>(Bupper - 1) << R_BOT) | 0;
+				//setoffset measures from the capability's base, whose own
+				//mid bits are exactly B (base's low E bits are 0 by
+				//construction, see Das et al., "Designing Memory
+				//Protection for a RISC-V Nano-VP", Sec. III-B) -- not
+				//cs1.addr's mid bits, which is what cincoffset/csetaddr need
+				if (setoffset) Amid = (static_cast<uint8_t>(Bupper) << R_BOT) | B_4_0;
+				else {
 				//E + CAP_B_TOP cannot exceed 31
 				Amid = BIT_SLICE((cs1.addr), (E+CAP_B_TOP), E);
-				R = (static_cast<uint8_t>(Bupper - 1) << R_BOT) | 0;
-				diff = static_cast<uint8_t>(R - Amid);
 				}
+				diff = static_cast<uint8_t>(R - Amid);
 
 				Imid = BIT_SLICE(static_cast<uint64_t>(rs2), (E+R_TOP), E);
 				inlimit = ((Imid >= diff) && (R != Amid));
@@ -4515,14 +4520,14 @@ bool ISS::set_offset(Capability cs1, int64_t rs2, bool setoffset) {
 
 			if (inrange) {
 				//InLimit test
-				if (setoffset) diff = (~((1 >> 5) | B_4_0));
-				else {
 				Bupper = BIT_SLICE(cs1.caps, R_TOP, R_BOT);
+				R = (static_cast<uint8_t>(Bupper - 1) << R_BOT) | 0;
+				if (setoffset) Amid = (static_cast<uint8_t>(Bupper) << R_BOT) | B_4_0;
+				else {
 				//E + CAP_B_TOP cannot exceed 31
 				Amid = BIT_SLICE((cs1.addr), (E+CAP_B_TOP), E);
-				R = (static_cast<uint8_t>(Bupper - 1) << R_BOT) | 0;
-				diff = static_cast<uint8_t>(R - Amid - 1);
 				}
+				diff = static_cast<uint8_t>(R - Amid - 1);
 
 				Imid = BIT_SLICE(static_cast<uint64_t>(rs2), (E+7), E);
 				if (setoffset) inlimit = (Imid <= diff);
