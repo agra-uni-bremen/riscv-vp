@@ -4468,74 +4468,74 @@ uint32_t ISS::replace_bits(uint32_t source, uint8_t from, uint8_t to, uint32_t r
 //Does not exactly set the address. Mainly does the fast rep check
 //If setoffset is 1, rs2 is added to cs1 base, else to cs1 address
 bool ISS::set_offset(Capability cs1, int64_t rs2, bool setoffset) {
-	uint8_t E, Amid, B_4_0, R, Imid, diff;
-	uint32_t s; 
+	uint8_t E, Amid, R, Imid, diff;
+	uint32_t s;
 	uint64_t mod_rs2;
 	int8_t Bupper;
 	bool tag, inrange, inlimit = 0;
+	//setoffset measures the new address from the capability's base, not
+	//its current cursor -- translate rs2 into a cursor-relative delta
+	//before running the same representability check cincoffset/csetaddr
+	//use, matching Sail's setCapOffset: i = (base+offset)-address (R/Amid
+	//themselves depend only on cs1.caps/cs1.addr, never on setoffset --
+	//confirmed against Sail's fastRepCheck, cheri_cap_common.sail:498-521,
+	//which is called identically regardless of caller).
+	int64_t delta = rs2;
+	if (setoffset) {
+		uint32_t base = get_base(cs1.addr, cs1.caps);
+		delta = static_cast<int64_t>(static_cast<int32_t>(
+			static_cast<uint32_t>(static_cast<int64_t>(base) + rs2) - cs1.addr));
+	}
 
 	if ((cs1.caps) & (1 << CAP_IE)) {
 		E = ((((cs1.caps) >> CAP_L7) & 1) << 4) | ((BIT_SLICE((cs1.caps), CAP_TE_TOP, CAP_TE_BOT)) << 2) | \
 			BIT_RANGE((cs1.caps), CAP_BE_TOP, CAP_BE_BOT);
-		if (setoffset) B_4_0 = BIT_RANGE(cs1.caps, (R_BOT - 1), CAP_B_BOT) | 0;
 	}
 	else {
 		E = 0;
-		if (setoffset) B_4_0 = BIT_RANGE(cs1.caps, (R_BOT - 1), CAP_BE_BOT) | 0;
 	}
 
 	tag = 1;
 	if (E <= (E_MAX - 2)) {
 		s = 1 << (E + R_TOP + 1);
-		if (rs2 < 0) {
+		if (delta < 0) {
 			//InRange test
-			mod_rs2 = static_cast<uint64_t>((-(rs2)));
+			mod_rs2 = static_cast<uint64_t>((-(delta)));
 			inrange = (mod_rs2 < s);
 
 			if (inrange) {
 				//InLimit test
 				Bupper = BIT_SLICE(cs1.caps, R_TOP, R_BOT);
-				R = (static_cast<uint8_t>(Bupper - 1) << R_BOT) | 0;
-				//setoffset measures from the capability's base, whose own
-				//mid bits are exactly B (base's low E bits are 0 by
-				//construction, see Das et al., "Designing Memory
-				//Protection for a RISC-V Nano-VP", Sec. III-B) -- not
-				//cs1.addr's mid bits, which is what cincoffset/csetaddr need
-				if (setoffset) Amid = (static_cast<uint8_t>(Bupper) << R_BOT) | B_4_0;
-				else {
 				//E + CAP_B_TOP cannot exceed 31
 				Amid = BIT_SLICE((cs1.addr), (E+CAP_B_TOP), E);
-				}
+				R = (static_cast<uint8_t>(Bupper - 1) << R_BOT) | 0;
 				diff = static_cast<uint8_t>(R - Amid);
 
-				Imid = BIT_SLICE(static_cast<uint64_t>(rs2), (E+R_TOP), E);
+				Imid = BIT_SLICE(static_cast<uint64_t>(delta), (E+R_TOP), E);
 				inlimit = ((Imid >= diff) && (R != Amid));
 			}
 		}
 
 		else {
 			//InRange test
-			mod_rs2 = static_cast<uint64_t>(rs2);
+			mod_rs2 = static_cast<uint64_t>(delta);
 			inrange = (mod_rs2 < s);
 
 			if (inrange) {
 				//InLimit test
 				Bupper = BIT_SLICE(cs1.caps, R_TOP, R_BOT);
-				R = (static_cast<uint8_t>(Bupper - 1) << R_BOT) | 0;
-				if (setoffset) Amid = (static_cast<uint8_t>(Bupper) << R_BOT) | B_4_0;
-				else {
 				//E + CAP_B_TOP cannot exceed 31
 				Amid = BIT_SLICE((cs1.addr), (E+CAP_B_TOP), E);
-				}
+				R = (static_cast<uint8_t>(Bupper - 1) << R_BOT) | 0;
 				diff = static_cast<uint8_t>(R - Amid - 1);
 
-				Imid = BIT_SLICE(static_cast<uint64_t>(rs2), (E+7), E);
+				Imid = BIT_SLICE(static_cast<uint64_t>(delta), (E+7), E);
 				if (setoffset) inlimit = (Imid <= diff);
 				else inlimit = (Imid < diff);
 			}
 		}
 
-		tag = inrange && inlimit; 
+		tag = inrange && inlimit;
 	}
 
 	//neu.addr = static_cast<uint32_t>(static_cast<int64_t>(cs1.addr) + rs2);
