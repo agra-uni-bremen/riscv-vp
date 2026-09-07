@@ -5121,7 +5121,7 @@ void ISS::check_csc_exceptions(uint32_t regnum1, uint32_t regnum2, Capability cs
 
 	uint32_t cs1_base = get_base((cs1.addr), (cs1.caps));
 	uint64_t cs1_top = get_top((cs1.addr), (cs1.caps));
-	int64_t basecheck = static_cast<int64_t>(cs1.addr) + imm;
+	int64_t basecheck = static_cast<uint32_t>(static_cast<int64_t>(cs1.addr) + imm);
 
 	if (not(cs1.tag)) {
 		xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_TAG_VIOLATE);
@@ -5168,7 +5168,7 @@ void ISS::check_datastore_exceptions(uint32_t regnum, Capability cs1, uint8_t si
 	uint32_t cs1_base = get_base((cs1.addr), (cs1.caps));
 	uint64_t cs1_top = get_top((cs1.addr), (cs1.caps));
 	uint8_t cs1_otype = BIT_SLICE( (cs1.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT );
-	int64_t basecheck = static_cast<int64_t>(cs1.addr) + imm;
+	int64_t basecheck = static_cast<uint32_t>(static_cast<int64_t>(cs1.addr) + imm);
 
 	if (not(cs1.tag)) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_TAG_VIOLATE);
