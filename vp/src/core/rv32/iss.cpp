@@ -887,10 +887,21 @@ void ISS::exec_step() {
 		} break;
 
 		case Opcode::CSETFLAGS: {
+			// Sail spec (cheri_insts.sail): CSetFlags's execute clause opens with
+			// `let inCap = clearTagIfSealed(cs1_val)`, same as CAndPerm/CSetBounds*, then
+			// writes `inCap` (cs1's value/metadata, flags field replaced from xs2) to cd.
+			// This VP's compressed cheri word has no flags field at all (BE/B/TE/T/L7/IE/
+			// OTYPE/PERM fill all 32 bits -- see csr.h's CAP_* bit-position defines), so
+			// there is nothing for xs2 to overwrite; the faithful reduction is cd = cs1
+			// (value + metadata), tag gated on cs1 being unsealed and tagged -- the same
+			// copy CMOVE (iss.cpp:1379-1385) performs, plus the seal check CMOVE lacks.
 			uint8_t cs1_otype = BIT_SLICE((regs.cheri[instr.rs1()]), CAP_OTYPE_TOP, CAP_OTYPE_BOT);
-			if ((cs1_otype != Unsealed) || (BIT_SINGLE( (regs.tags), (instr.rs1()) ) == 0)) 
+			if ((cs1_otype != Unsealed) || (BIT_SINGLE( (regs.tags), (instr.rs1()) ) == 0))
 				regs.tags = UNSET_BIT( (regs.tags), (instr.rd()) );
 			else regs.tags = SET_BIT( (regs.tags), (instr.rd()) );
+
+			regs[instr.rd()] = regs[instr.rs1()];
+			regs.cheri[instr.rd()] = regs.cheri[instr.rs1()];
 
 #ifdef TESTRIG
 			rvfi.set_rd_addr(static_cast<uint8_t>(instr.rd()));
