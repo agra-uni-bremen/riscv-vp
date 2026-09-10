@@ -4530,8 +4530,7 @@ bool ISS::set_offset(Capability cs1, int64_t rs2, bool setoffset) {
 				diff = static_cast<uint8_t>(R - Amid - 1);
 
 				Imid = BIT_SLICE(static_cast<uint64_t>(delta), (E+7), E);
-				if (setoffset) inlimit = (Imid <= diff);
-				else inlimit = (Imid < diff);
+				inlimit = (Imid < diff);
 			}
 		}
 
