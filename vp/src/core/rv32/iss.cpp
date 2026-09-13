@@ -4930,7 +4930,7 @@ void ISS::check_jalr_exceptions(uint32_t regnum, Capability cs1, int32_t imm, rv
 	uint32_t cs1_base = get_base((cs1.addr), (cs1.caps));
 	uint64_t cs1_top = get_top((cs1.addr), (cs1.caps));
 	uint8_t cs1_otype = BIT_SLICE( (cs1.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT );
-	uint64_t basecheck = (uint64_t)cs1.addr + (int64_t)(int32_t)imm;
+	int64_t basecheck = static_cast<int64_t>(cs1.addr) + static_cast<int64_t>(imm);
 
 	if (not(cs1.tag)) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_TAG_VIOLATE);
