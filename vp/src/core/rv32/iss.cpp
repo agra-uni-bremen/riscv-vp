@@ -4942,7 +4942,8 @@ void ISS::check_jalr_exceptions(uint32_t regnum, Capability cs1, int32_t imm, rv
 	uint32_t cs1_base = get_base((cs1.addr), (cs1.caps));
 	uint64_t cs1_top = get_top((cs1.addr), (cs1.caps));
 	uint8_t cs1_otype = BIT_SLICE( (cs1.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT );
-	int64_t basecheck = static_cast<int64_t>(cs1.addr) + static_cast<int64_t>(imm);
+	//Check the target the jump writes: bit 0 cleared, as Sail CJALR/ext_control_check_addr do
+	int64_t basecheck = (static_cast<int64_t>(cs1.addr) + static_cast<int64_t>(imm)) & ~static_cast<int64_t>(1);
 
 	if (not(cs1.tag)) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_TAG_VIOLATE);
@@ -5265,11 +5266,11 @@ void ISS::check_invoke_exceptions(uint32_t regnum1, uint32_t regnum2, Capability
 		raise_trap(EXC_CHERI, xtval_reg2, trace);
 	}
 	//Assuming no pcc relocation
-	else if ( (cs1.addr) < cs1_base ){
+	else if ( (cs1.addr & ~1u) < cs1_base ){ //the target CInvoke writes (bit 0 cleared), as Sail checks newPC
 		xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
 		raise_trap(EXC_CHERI, xtval_reg1, trace);
 	}
-	else if ( ((int64_t)(cs1.addr) + MIN_INSTR_BYTES) > cs1_top ) {
+	else if ( ((int64_t)(cs1.addr & ~1u) + MIN_INSTR_BYTES) > cs1_top ) {
 		xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
 		raise_trap(EXC_CHERI, xtval_reg1, trace);
 	}
