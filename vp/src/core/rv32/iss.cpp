@@ -2762,6 +2762,8 @@ void ISS::exec_step() {
 				cs.addr = last_pc;
 				cs.caps = cpc;
 				cs.tag = pc_tag;
+				//Taken branch: bounds-check the target against PCC first (Sail BTYPE, ext_control_check_pc)
+				check_jal_exceptions(32, cs, instr.B_imm(), &rvfi_dii_output);
 				int64_t pc_offset = (int64_t)(instr.B_imm());
 				bool fast_rep_check = set_offset(cs, pc_offset, false);
 
@@ -2778,6 +2780,8 @@ void ISS::exec_step() {
 				cs.addr = last_pc;
 				cs.caps = cpc;
 				cs.tag = pc_tag;
+				//Taken branch: bounds-check the target against PCC first (Sail BTYPE, ext_control_check_pc)
+				check_jal_exceptions(32, cs, instr.B_imm(), &rvfi_dii_output);
 				int64_t pc_offset = (int64_t)(instr.B_imm());
 				bool fast_rep_check = set_offset(cs, pc_offset, false);
 
@@ -2794,6 +2798,8 @@ void ISS::exec_step() {
 				cs.addr = last_pc;
 				cs.caps = cpc;
 				cs.tag = pc_tag;
+				//Taken branch: bounds-check the target against PCC first (Sail BTYPE, ext_control_check_pc)
+				check_jal_exceptions(32, cs, instr.B_imm(), &rvfi_dii_output);
 				int64_t pc_offset = (int64_t)(instr.B_imm());
 				bool fast_rep_check = set_offset(cs, pc_offset, false);
 
@@ -2810,6 +2816,8 @@ void ISS::exec_step() {
 				cs.addr = last_pc;
 				cs.caps = cpc;
 				cs.tag = pc_tag;
+				//Taken branch: bounds-check the target against PCC first (Sail BTYPE, ext_control_check_pc)
+				check_jal_exceptions(32, cs, instr.B_imm(), &rvfi_dii_output);
 				int64_t pc_offset = (int64_t)(instr.B_imm());
 				bool fast_rep_check = set_offset(cs, pc_offset, false);
 
@@ -2825,6 +2833,8 @@ void ISS::exec_step() {
 				cs.addr = last_pc;
 				cs.caps = cpc;
 				cs.tag = pc_tag;
+				//Taken branch: bounds-check the target against PCC first (Sail BTYPE, ext_control_check_pc)
+				check_jal_exceptions(32, cs, instr.B_imm(), &rvfi_dii_output);
 				int64_t pc_offset = (int64_t)(instr.B_imm());
 				bool fast_rep_check = set_offset(cs, pc_offset, false);
 
@@ -2840,6 +2850,8 @@ void ISS::exec_step() {
 				cs.addr = last_pc;
 				cs.caps = cpc;
 				cs.tag = pc_tag;
+				//Taken branch: bounds-check the target against PCC first (Sail BTYPE, ext_control_check_pc)
+				check_jal_exceptions(32, cs, instr.B_imm(), &rvfi_dii_output);
 				int64_t pc_offset = (int64_t)(instr.B_imm());
 				bool fast_rep_check = set_offset(cs, pc_offset, false);
 
