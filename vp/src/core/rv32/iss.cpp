@@ -3843,6 +3843,7 @@ void ISS::exec_step() {
             if (!csrs.misa.has_user_mode_extension())
                 raise_trap(EXC_ILLEGAL_INSTR, instr.data());
 			rvfi_dii_output.rvfi_dii_trap = 1;
+            check_xret_asr_exceptions(&rvfi_dii_output); //VP bug #26
             return_from_trap_handler(UserMode);
             break;
 
@@ -3850,11 +3851,13 @@ void ISS::exec_step() {
             if (!csrs.misa.has_supervisor_mode_extension() || (s_mode() && csrs.mstatus.fields.tsr))
                 raise_trap(EXC_ILLEGAL_INSTR, instr.data());
 			rvfi_dii_output.rvfi_dii_intr = 1;
+            check_xret_asr_exceptions(&rvfi_dii_output); //VP bug #26
             return_from_trap_handler(SupervisorMode);
             break;
 
         case Opcode::MRET:
 			rvfi_dii_output.rvfi_dii_intr = 1;
+            check_xret_asr_exceptions(&rvfi_dii_output); //VP bug #26
             return_from_trap_handler(MachineMode);
             break;
 
@@ -5260,6 +5263,20 @@ void ISS::check_csr_asr_exceptions(uint32_t csr_addr, bool is_write, rvfi_dii_tr
 	else return;
 }
 
+
+//Raise trap for xRET without PERMIT_ACCESS_SYSTEM_REGISTERS: MRET/SRET/URET need ASR in PCC
+//(ISAv9 4.3.5, Sail ext_check_xret_priv / ext_fail_xret_priv; VP bug #26).
+//Checked after the existing illegal-instruction checks, as in Sail.
+void ISS::check_xret_asr_exceptions(rvfi_dii_trace_t* trace) {
+	uint32_t pcc_perms = BIT_SLICE( cpc, CAP_PERM_TOP, CAP_PERM_BOT );
+
+	if (BIT_SINGLE(pcc_perms, PERMIT_ACC_SYS_REGS) == 0) {
+		uint32_t xtval_reg = replace_bits( (csrs.mtval.reg), CAP_ID_BOT, CAP_ID_TOP, 32 ); //PCC
+		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_ASR_VIOLATE);
+		raise_trap(EXC_CHERI, xtval_reg, trace);
+	}
+	else return;
+}
 
 //Raise trap for CINVOKE exceptions
 void ISS::check_invoke_exceptions(uint32_t regnum1, uint32_t regnum2, Capability cs1, Capability cs2, rvfi_dii_trace_t* trace) {

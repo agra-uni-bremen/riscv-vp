@@ -284,6 +284,7 @@ struct ISS : public external_interrupt_target, public clint_interrupt_target, pu
 	void check_datastore_exceptions(uint32_t regnum, Capability cs1, uint8_t size, int64_t imm, rvfi_dii_trace_t* trace);
 	void check_csc_exceptions(uint32_t regnum1, uint32_t regnum2, Capability cs1, Capability cs2, int64_t imm, rvfi_dii_trace_t* trace);
 	void check_csr_asr_exceptions(uint32_t csr_addr, bool is_write, rvfi_dii_trace_t* trace);
+	void check_xret_asr_exceptions(rvfi_dii_trace_t* trace);
 	void check_invoke_exceptions(uint32_t regnum1, uint32_t regnum2, Capability cs1, Capability cs2, rvfi_dii_trace_t* trace);
 	/*spandan------------------------------------------------------------*/
 
