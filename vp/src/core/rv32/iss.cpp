@@ -4295,7 +4295,7 @@ void ISS::reset_core() {
 	csrs.uepc.reg = 0;
 	csrs.uepc.cheri = (0b111111111101 << CAP_PERM_BOT) | (Unsealed << CAP_OTYPE_BOT) | (0b1 << CAP_IE) | \
 					 (0b1 << CAP_L7) | (0b1111 << CAP_T_BOT) | (0b10 << CAP_TE_BOT) | 0b1; //spandan
-	csrs.sepc.tag = false; //spandan
+	csrs.uepc.tag = false; //spandan (was sepc.tag)
 
 
 	//mem->reset_mem();

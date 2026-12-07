@@ -430,7 +430,7 @@ struct csr_mtvec {
 	};
 
 	/*spandan------------------------------------------------------------------*/
-	uint32_t cheri = (0b111111111101 << CAP_PERM_BOT) | (Unsealed << CAP_OTYPE_BOT) | (0b1 << CAP_IE) | \
+	uint32_t cheri = (0b111111111111 << CAP_PERM_BOT) /*all permissions, PERMIT_EXECUTE included (VP bug #14)*/ | (Unsealed << CAP_OTYPE_BOT) | (0b1 << CAP_IE) | \
 					 (0b1 << CAP_L7) | (0b0000 << CAP_T_BOT) | (0b10 << CAP_TE_BOT) | 0b10; //top 2^32 (ISAv9 3.6.1, VP bug #15)
 
 	bool tag = true;
@@ -503,7 +503,7 @@ struct csr_mepc {
 	};
 
 	/*spandan------------------------------------------------------------------*/
-	uint32_t cheri = (0b111111111101 << CAP_PERM_BOT) | (Unsealed << CAP_OTYPE_BOT) | (0b1 << CAP_IE) | \
+	uint32_t cheri = (0b111111111111 << CAP_PERM_BOT) /*all permissions, PERMIT_EXECUTE included (VP bug #14)*/ | (Unsealed << CAP_OTYPE_BOT) | (0b1 << CAP_IE) | \
 					 (0b1 << CAP_L7) | (0b0000 << CAP_T_BOT) | (0b10 << CAP_TE_BOT) | 0b10; //top 2^32 (ISAv9 3.6.1, VP bug #15)
 
 	bool tag = true;
