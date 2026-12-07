@@ -5361,6 +5361,8 @@ void ISS::return_from_trap_handler(PrivilegeLevel return_mode) {
 			csrs.mstatus.fields.mie = csrs.mstatus.fields.mpie;
 			csrs.mstatus.fields.mpie = 1;
 			pc = csrs.mepc.reg;
+			cpc = csrs.mepc.cheri; //PCC := MEPCC (ISAv9 4.3.10, VP bug #22)
+			pc_tag = csrs.mepc.tag;
 			if (csrs.misa.has_user_mode_extension())
 				csrs.mstatus.fields.mpp = UserMode;
 			else
@@ -5372,6 +5374,8 @@ void ISS::return_from_trap_handler(PrivilegeLevel return_mode) {
 			csrs.mstatus.fields.sie = csrs.mstatus.fields.spie;
 			csrs.mstatus.fields.spie = 1;
 			pc = csrs.sepc.reg;
+			cpc = csrs.sepc.cheri; //PCC := SEPCC (ISAv9 4.3.10, VP bug #22)
+			pc_tag = csrs.sepc.tag;
 			if (csrs.misa.has_user_mode_extension())
 				csrs.mstatus.fields.spp = UserMode;
 			else
@@ -5383,6 +5387,8 @@ void ISS::return_from_trap_handler(PrivilegeLevel return_mode) {
 			csrs.mstatus.fields.uie = csrs.mstatus.fields.upie;
 			csrs.mstatus.fields.upie = 1;
 			pc = csrs.uepc.reg;
+			cpc = csrs.uepc.cheri; //PCC := UEPCC (ISAv9 4.3.10, VP bug #22)
+			pc_tag = csrs.uepc.tag;
 			break;
 
 		default:
@@ -5584,6 +5590,8 @@ void ISS::switch_to_trap_handler(PrivilegeLevel target_mode) {
 			csrs.mstatus.fields.mpp = pp;
 
 			pc = csrs.mtvec.get_base_address();
+			cpc = csrs.mtvec.cheri; //PCC := MTCC (ISAv9 4.3.10, VP bug #21)
+			pc_tag = csrs.mtvec.tag;
 
 			rvfi_dii_output.rvfi_dii_pc_wdata = pc;
 			if(pc == 0) {
@@ -5625,6 +5633,8 @@ void ISS::switch_to_trap_handler(PrivilegeLevel target_mode) {
 			csrs.mstatus.fields.spp = pp;
 			//not in spandans implementation
 			pc = csrs.stvec.get_base_address();
+			cpc = csrs.stvec.cheri; //PCC := STCC (ISAv9 4.3.10, VP bug #21)
+			pc_tag = csrs.stvec.tag;
 
 			if (csrs.scause.fields.interrupt && csrs.stvec.fields.mode == csr_mtvec::Mode::Vectored)
 				pc += 4 * csrs.scause.fields.exception_code;
@@ -5645,12 +5655,14 @@ void ISS::switch_to_trap_handler(PrivilegeLevel target_mode) {
 
 			csrs.uepc.reg = pc;
 			csrs.uepc.cheri = cpc; //spandan
-			csrs.sepc.tag = pc_tag; //spandan
+			csrs.uepc.tag = pc_tag; //spandan (was sepc.tag)
 
 			csrs.mstatus.fields.upie = csrs.mstatus.fields.uie;
 			csrs.mstatus.fields.uie = 0;
 			// not in spandans implementaion
 			pc = csrs.utvec.get_base_address();
+			cpc = csrs.utvec.cheri; //PCC := UTCC (ISAv9 4.3.10, VP bug #21)
+			pc_tag = csrs.utvec.tag;
 
 			if (csrs.ucause.fields.interrupt && csrs.utvec.fields.mode == csr_mtvec::Mode::Vectored)
 				pc += 4 * csrs.ucause.fields.exception_code;
