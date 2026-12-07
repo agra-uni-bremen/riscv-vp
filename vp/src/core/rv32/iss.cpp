@@ -2910,6 +2910,7 @@ void ISS::exec_step() {
 			if (is_invalid_csr_access(addr, true)) {
                 RAISE_ILLEGAL_INSTRUCTION();
 			} else {
+				check_csr_asr_exceptions(addr, true, &rvfi_dii_output); //VP bug #18
 				auto rd = instr.rd();
 				auto rs1_val = regs[instr.rs1()];
 				if (rd != RegFile::zero) {
@@ -2932,6 +2933,7 @@ void ISS::exec_step() {
 			if (is_invalid_csr_access(addr, write)) {
                 RAISE_ILLEGAL_INSTRUCTION();
 			} else {
+				check_csr_asr_exceptions(addr, write, &rvfi_dii_output); //VP bug #18
 				auto rd = instr.rd();
 				auto rs1_val = regs[rs1];
 				auto csr_val = get_csr_value(addr);
@@ -2956,6 +2958,7 @@ void ISS::exec_step() {
 			if (is_invalid_csr_access(addr, write)) {
                 RAISE_ILLEGAL_INSTRUCTION();
 			} else {
+				check_csr_asr_exceptions(addr, write, &rvfi_dii_output); //VP bug #18
 				auto rd = instr.rd();
 				auto rs1_val = regs[rs1];
 				auto csr_val = get_csr_value(addr);
@@ -2978,6 +2981,7 @@ void ISS::exec_step() {
 			if (is_invalid_csr_access(addr, true)) {
                 RAISE_ILLEGAL_INSTRUCTION();
 			} else {
+				check_csr_asr_exceptions(addr, true, &rvfi_dii_output); //VP bug #18
 				auto rd = instr.rd();
 				if (rd != RegFile::zero) {
 					regs[rd] = get_csr_value(addr);
@@ -2999,6 +3003,7 @@ void ISS::exec_step() {
 			if (is_invalid_csr_access(addr, write)) {
                 RAISE_ILLEGAL_INSTRUCTION();
 			} else {
+				check_csr_asr_exceptions(addr, write, &rvfi_dii_output); //VP bug #18
 				auto csr_val = get_csr_value(addr);
 				auto rd = instr.rd();
 				if (rd != RegFile::zero) {
@@ -3064,6 +3069,7 @@ void ISS::exec_step() {
 			if (is_invalid_csr_access(addr, write)) {
                 RAISE_ILLEGAL_INSTRUCTION();
 			} else {
+				check_csr_asr_exceptions(addr, write, &rvfi_dii_output); //VP bug #18
 				auto csr_val = get_csr_value(addr);
 				auto rd = instr.rd();
 				if (rd != RegFile::zero) {
@@ -5232,6 +5238,23 @@ void ISS::check_datastore_exceptions(uint32_t regnum, Capability cs1, uint8_t si
 	}
 	else if ( (basecheck + size) > cs1_top ) {
 		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
+		raise_trap(EXC_CHERI, xtval_reg, trace);
+	}
+	else return;
+}
+
+
+//Raise trap for a Zicsr access without PERMIT_ACCESS_SYSTEM_REGISTERS: every CSR access needs it
+//except those Table 4.2 lists (reads of the user counters) (ISAv9 4.3.5, Sail ext_check_CSR; VP bug #18).
+//Checked after is_invalid_csr_access, as Sail checks check_CSR before ext_check_CSR.
+void ISS::check_csr_asr_exceptions(uint32_t csr_addr, bool is_write, rvfi_dii_trace_t* trace) {
+	uint32_t pcc_perms = BIT_SLICE( cpc, CAP_PERM_TOP, CAP_PERM_BOT );
+	bool counter = ((csr_addr >= 0xC00) && (csr_addr <= 0xC1F)) || ((csr_addr >= 0xC80) && (csr_addr <= 0xC9F));
+	bool whitelisted = counter && !is_write;
+
+	if (!whitelisted && (BIT_SINGLE(pcc_perms, PERMIT_ACC_SYS_REGS) == 0)) {
+		uint32_t xtval_reg = replace_bits( (csrs.mtval.reg), CAP_ID_BOT, CAP_ID_TOP, 32 ); //PCC
+		xtval_reg = replace_bits(xtval_reg, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_ASR_VIOLATE);
 		raise_trap(EXC_CHERI, xtval_reg, trace);
 	}
 	else return;
