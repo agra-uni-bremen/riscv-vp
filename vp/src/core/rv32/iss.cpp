@@ -4102,6 +4102,21 @@ uint32_t ISS::get_csr_value(uint32_t addr) {
 
 void ISS::set_csr_value(uint32_t addr, uint32_t value) {
 	auto write = [=](auto &x, uint32_t mask) { x.reg = (x.reg & ~mask) | (value & mask); };
+	//A write to a CSR an SCR extends sets the SCR's address as CSetAddr does: the tag is cleared
+	//if the SCR is sealed or the new address is not representable (ISAv9 4.3.6, VP bug #16)
+	auto write_scr = [=](auto &x, uint32_t mask) {
+		Capability cs1;
+		cs1.addr = x.reg;
+		cs1.caps = x.cheri;
+		uint32_t neu_addr = (x.reg & ~mask) | (value & mask);
+		int64_t offset = static_cast<int64_t>(neu_addr) - static_cast<int64_t>(cs1.addr);
+		uint8_t cs1_otype = BIT_SLICE((cs1.caps), CAP_OTYPE_TOP, CAP_OTYPE_BOT);
+		bool neu_tag = x.tag;
+		if (cs1_otype != Unsealed) neu_tag = 0;
+		if (neu_tag) neu_tag = set_offset(cs1, offset, false);
+		x.reg = neu_addr;
+		x.tag = neu_tag;
+	};
 
 	using namespace csr;
 
@@ -4118,23 +4133,33 @@ void ISS::set_csr_value(uint32_t addr, uint32_t value) {
         } break;
 
 		case MTVEC_ADDR:
-			write(csrs.mtvec, MTVEC_MASK);
+			write_scr(csrs.mtvec, MTVEC_MASK);
 			break;
 		case STVEC_ADDR:
-			write(csrs.stvec, MTVEC_MASK);
+			write_scr(csrs.stvec, MTVEC_MASK);
 			break;
 		case UTVEC_ADDR:
-			write(csrs.utvec, MTVEC_MASK);
+			write_scr(csrs.utvec, MTVEC_MASK);
 			break;
 
 		case MEPC_ADDR:
-			write(csrs.mepc, pc_alignment_mask());
+			write_scr(csrs.mepc, pc_alignment_mask());
 			break;
 		case SEPC_ADDR:
-			write(csrs.sepc, pc_alignment_mask());
+			write_scr(csrs.sepc, pc_alignment_mask());
 			break;
 		case UEPC_ADDR:
-			write(csrs.uepc, pc_alignment_mask());
+			write_scr(csrs.uepc, pc_alignment_mask());
+			break;
+
+		case MSCRATCH_ADDR:
+			write_scr(csrs.mscratch, 0xFFFFFFFF);
+			break;
+		case SSCRATCH_ADDR:
+			write_scr(csrs.sscratch, 0xFFFFFFFF);
+			break;
+		case USCRATCH_ADDR:
+			write_scr(csrs.uscratch, 0xFFFFFFFF);
 			break;
 
 		case MSTATUS_ADDR:
