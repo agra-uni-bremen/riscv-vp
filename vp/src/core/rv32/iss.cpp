@@ -5158,19 +5158,15 @@ void ISS::check_csc_exceptions(uint32_t regnum1, uint32_t regnum2, Capability cs
 		xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_STORE_VIOLATE);
 		raise_trap(EXC_CHERI, xtval_reg1, trace);
 	}
-	else if (BIT_SINGLE(cs1_perms, PERMIT_STORE_CAP) == 0) {
-		if (cs2.tag) {
-			xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_STORE_CAP_VIOLATE);
-			raise_trap(EXC_CHERI, xtval_reg1, trace);
-		}
+	//Each permission condition traps on its own; one that does not trap must not end the chain
+	//before the bounds checks (ISAv9 [C]SC exceptions, VP bug #23)
+	else if ((BIT_SINGLE(cs1_perms, PERMIT_STORE_CAP) == 0) && (cs2.tag)) {
+		xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_STORE_CAP_VIOLATE);
+		raise_trap(EXC_CHERI, xtval_reg1, trace);
 	}
-	else if (BIT_SINGLE(cs1_perms, PERMIT_STORE_LOCAL_CAP) == 0) {
-		if ((cs2.tag) && (BIT_SINGLE(cs2_perms, GLOBAL) == 0)) {
-			xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_STORE_LOCAL_CAP_VIOLATE);
-			xtval_reg2 = replace_bits(xtval_reg2, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_GLOBAL_VIOLATE);
-			raise_trap(EXC_CHERI, xtval_reg1, trace);
-			raise_trap(EXC_CHERI, xtval_reg2, trace);
-		}
+	else if ((BIT_SINGLE(cs1_perms, PERMIT_STORE_LOCAL_CAP) == 0) && (cs2.tag) && (BIT_SINGLE(cs2_perms, GLOBAL) == 0)) {
+		xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_STORE_LOCAL_CAP_VIOLATE);
+		raise_trap(EXC_CHERI, xtval_reg1, trace);
 	}
 	else if ( basecheck < cs1_base ){
 		xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_LENGTH_VIOLATE);
