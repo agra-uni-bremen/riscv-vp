@@ -5237,11 +5237,11 @@ void ISS::check_invoke_exceptions(uint32_t regnum1, uint32_t regnum2, Capability
 		xtval_reg2 = replace_bits(xtval_reg2, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_TAG_VIOLATE);
 		raise_trap(EXC_CHERI, xtval_reg2, trace);
 	}
-	else if (cs1_otype < Sentry) {
+	else if (reserve_otype(cs1_otype)) { //reserved otype, unsealed included (ISAv9 CInvoke hasReservedOType, VP bug #19)
 		xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_SEAL_VIOLATE);
 		raise_trap(EXC_CHERI, xtval_reg1, trace);
 	}
-	else if (cs2_otype < Sentry) {
+	else if (reserve_otype(cs2_otype)) { //reserved otype, unsealed included (ISAv9 CInvoke hasReservedOType, VP bug #19)
 		xtval_reg2 = replace_bits(xtval_reg2, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_SEAL_VIOLATE);
 		raise_trap(EXC_CHERI, xtval_reg2, trace);
 	}
