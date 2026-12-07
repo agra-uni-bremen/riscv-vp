@@ -978,7 +978,7 @@ struct csr_table {
 		register_mapping[MIDELEG_ADDR] = &mideleg.reg;
 		register_mapping[MIE_ADDR] = &mie.reg;
 		register_mapping[MTVEC_ADDR] = &mtvec.reg;
-		register_mapping[MTDC_ADDR] = &mtdc.reg; //spandan
+		// MTDC extends no CSR (ISAv9 Table 4.3); reachable only via CSpecialRW (VP bug #17)
 		register_mapping[MCOUNTEREN_ADDR] = &mcounteren.reg;
 		register_mapping[MCOUNTINHIBIT_ADDR] = &mcountinhibit.reg;
 
@@ -995,7 +995,7 @@ struct csr_table {
 		register_mapping[SEDELEG_ADDR] = &sedeleg.reg;
 		register_mapping[SIDELEG_ADDR] = &sideleg.reg;
 		register_mapping[STVEC_ADDR] = &stvec.reg;
-		register_mapping[STDC_ADDR] = &stdc.reg; //spandan
+		// STDC extends no CSR (ISAv9 Table 4.3); reachable only via CSpecialRW (VP bug #17)
 		register_mapping[SCOUNTEREN_ADDR] = &scounteren.reg;
 		register_mapping[SSCRATCH_ADDR] = &sscratch.reg;
 		register_mapping[SEPC_ADDR] = &sepc.reg;
@@ -1004,7 +1004,7 @@ struct csr_table {
 		register_mapping[SATP_ADDR] = &satp.reg;
 
 		register_mapping[UTVEC_ADDR] = &utvec.reg;
-		register_mapping[UTDC_ADDR] = &utdc.reg; //spandan
+		// UTDC extends no CSR (ISAv9 Table 4.3); reachable only via CSpecialRW (VP bug #17)
 		register_mapping[USCRATCH_ADDR] = &uscratch.reg;
 		register_mapping[UEPC_ADDR] = &uepc.reg;
 		register_mapping[UCAUSE_ADDR] = &ucause.reg;
