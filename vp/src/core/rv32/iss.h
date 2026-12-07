@@ -186,12 +186,12 @@ struct ISS : public external_interrupt_target, public clint_interrupt_target, pu
 	uint32_t last_pc = 0;
 //spandan---------------------------------------------
 	uint32_t cpc = (0b111111111111 << CAP_PERM_BOT) | (Unsealed << CAP_OTYPE_BOT) | (0b1 << CAP_IE) | \
-				   (0b1 << CAP_L7) | (0b1111 << CAP_T_BOT) | (0b10 << CAP_TE_BOT) | 0b1;
+				   (0b1 << CAP_L7) | (0b0000 << CAP_T_BOT) | (0b10 << CAP_TE_BOT) | 0b10; //top 2^32 (ISAv9 3.6.1, VP bug #15)
 	bool pc_tag = true;
 	
 	uint32_t pre_ddc = 0;
 	uint32_t cpre_ddc = (0b111111111111 << CAP_PERM_BOT) | (Unsealed << CAP_OTYPE_BOT) | (0b1 << CAP_IE) | \
-						(0b1 << CAP_L7) | (0b1111 << CAP_T_BOT) | (0b10 << CAP_TE_BOT) | 0b1;
+						(0b1 << CAP_L7) | (0b0000 << CAP_T_BOT) | (0b10 << CAP_TE_BOT) | 0b10; //top 2^32 (ISAv9 3.6.1, VP bug #15)
 	bool pre_ddc_tag = true;
 //spandan---------------------------------------------
 // TESTRIG Related deifnitions
