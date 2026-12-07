@@ -5261,7 +5261,7 @@ void ISS::check_invoke_exceptions(uint32_t regnum1, uint32_t regnum2, Capability
 		xtval_reg1 = replace_bits(xtval_reg1, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_EXECUTE_VIOLATE);
 		raise_trap(EXC_CHERI, xtval_reg1, trace);
 	}
-	else if (BIT_SINGLE(cs2_perms, PERMIT_EXECUTE) == 0) {
+	else if (BIT_SINGLE(cs2_perms, PERMIT_EXECUTE) != 0) { //the data capability must not be executable (ISAv9 CInvoke, VP bug #20)
 		xtval_reg2 = replace_bits(xtval_reg2, CAP_CAUSE_BOT, CAP_CAUSE_TOP, EXC_PERM_EXECUTE_VIOLATE);
 		raise_trap(EXC_CHERI, xtval_reg2, trace);
 	}
