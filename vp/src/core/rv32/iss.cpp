@@ -4486,7 +4486,10 @@ uint64_t ISS::get_top(uint32_t addr, uint32_t caps) {
 		b = B << E;
 	}
 	else {
-		t = ((BIT_SLICE(addr, CAP_TOP, (E+CAP_B_TOP+1)) + ct) << (E+CAP_B_TOP+1)) | (T << E) | 0;
+		//Top is 33 bits wide (Sail getCapBoundsBits: truncate((a_top + correction_top) @ T @ zeros(E), cap_len_width));
+		//shifting in 32 bits dropped bit 32, e.g. top 2^32 decoded as 0 (VP bug #27)
+		t = ( (static_cast<uint64_t>(static_cast<uint32_t>(BIT_SLICE(addr, CAP_TOP, (E+CAP_B_TOP+1)) + ct)) << (E+CAP_B_TOP+1)) |
+			(static_cast<uint64_t>(T) << E) ) & ((static_cast<uint64_t>(1) << (ADDR_BITS+1)) - 1);
 		b = ((BIT_SLICE(addr, CAP_TOP, (E+CAP_B_TOP+1)) + cb) << (E+CAP_B_TOP+1)) | 0;
 	}
 
