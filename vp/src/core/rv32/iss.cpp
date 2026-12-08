@@ -4494,8 +4494,12 @@ uint64_t ISS::get_top(uint32_t addr, uint32_t caps) {
 	}
 
 	//b does not need to be exact, we only need the topmost bit
-	diff_thigh_bhigh = BIT_SLICE(t, ADDR_BITS, CAP_TOP) - BIT_SINGLE_P1(b, CAP_TOP);
-	if ( (E < 25) && (diff_thigh_bhigh > 1) ) t ^= (1u << ADDR_BITS); //invert the 32nd bit of t
+	//Top correction as in Sail getCapBoundsBits: top2 = t[32:31], base2 = 0 @ b[31], 2-bit difference,
+	//invert bit 32 of t. The 32-bit mask/shift (1u << 32) never flipped bit 32 (VP bug #28).
+	uint8_t top2 = static_cast<uint8_t>((t >> CAP_TOP) & 0b11);
+	uint8_t base2 = static_cast<uint8_t>((b >> CAP_TOP) & 0b1);
+	diff_thigh_bhigh = (top2 - base2) & 0b11;
+	if ( (E < 25) && (diff_thigh_bhigh > 1) ) t ^= (static_cast<uint64_t>(1) << ADDR_BITS); //invert the 33rd bit (bit 32) of t
 
 	return t;
 }
