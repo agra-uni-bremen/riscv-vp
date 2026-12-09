@@ -6,12 +6,14 @@
 #include "core/common/instr.h"
 #include "core/common/irq_if.h"
 #include "core/common/trap.h"
+#include "core/common/debug.h"
 #include "csr.h"
 #include "fp.h"
 #include "mem_if.h"
 #include "syscall_if.h"
 #include "util/common.h"
-#include "debug.h"
+
+#include "trace/tracer.h"
 
 #include <assert.h>
 #include <stdint.h>
@@ -28,6 +30,21 @@
 #include <tlm_utils/simple_initiator_socket.h>
 #include <tlm_utils/tlm_quantumkeeper.h>
 #include <systemc>
+
+#include <list>
+//#include <queue>
+
+#define BYTE_TO_BINARY_PATTERN "%c%c%c%c%c%c%c%c"
+#define BYTE_TO_BINARY(byte)  \
+  (byte & 0x80 ? '1' : '0'), \
+  (byte & 0x40 ? '1' : '0'), \
+  (byte & 0x20 ? '1' : '0'), \
+  (byte & 0x10 ? '1' : '0'), \
+  (byte & 0x08 ? '1' : '0'), \
+  (byte & 0x04 ? '1' : '0'), \
+  (byte & 0x02 ? '1' : '0'), \
+  (byte & 0x01 ? '1' : '0')
+
 
 namespace rv64 {
 
@@ -137,7 +154,7 @@ struct PendingInterrupts {
 	uint64_t pending;
 };
 
-struct ISS : public external_interrupt_target, public clint_interrupt_target, public debug_target_if, public iss_syscall_if {
+struct ISS : public external_interrupt_target, public clint_interrupt_target, public iss_syscall_if, public debug_target_if {
 	clint_if *clint = nullptr;
 	instr_memory_if *instr_mem = nullptr;
 	data_memory_if *mem = nullptr;
@@ -149,31 +166,103 @@ struct ISS : public external_interrupt_target, public clint_interrupt_target, pu
 	bool trace = false;
 	bool shall_exit = false;
 	bool ignore_wfi = false;
+    bool error_on_zero_traphandler = false;
 	csr_table csrs;
 	PrivilegeLevel prv = MachineMode;
 	int64_t lr_sc_counter = 0;
+
+	//! Progress output every n retired instructions. 
+	static constexpr uint64_t progress_report_interval = 1000000;
+	uint64_t next_progress_report = progress_report_interval;
+	uint64_t total_num_instr = 0;
+
+	//ask on the terminal before raising the trap for a disabled extension, a disabled FPU or a
+	//misaligned access (--ask-before-trap). Off by default, so the core traps as specified.
+	bool ask_before_trap = false;
+	bool allow_misaligned_access = false;
+	bool always_trap_misaligned_access = false;
 
 	// last decoded and executed instruction and opcode
 	Instruction instr;
 	Opcode::Mapping op;
 
+	//records the executed instructions as execution sequence trees. Configure it once before
+	//the run with tracer.configure() (see vp/src/trace/tracer.h)
+	Tracer tracer;
+
+	uint64_t prev_cycles = 0;
+
+	std::map<uint64_t, std::tuple<uint64_t,uint64_t>> memory_access_map; //map mem -> write_access | load_access
+	std::tuple<uint64_t, AccessType> last_memory_access = {-1, AccessType::NONE}; //address, is_store = 2 is_load = 1 no_memory_access=0
+
+	//system-level peripheral address ranges, registered by the platform (e.g. main.cpp) via register_peripheral_region
+	struct PeripheralRegion {
+		std::string name;
+		uint64_t start;
+		uint64_t end;
+	};
+	std::vector<PeripheralRegion> peripheral_regions;
+	const char* last_memory_peripheral = nullptr; //peripheral name hit by the most recent memory access, if any
+
+	void register_peripheral_region(const std::string& name, uint64_t start, uint64_t end) {
+		peripheral_regions.push_back({name, start, end});
+	}
+
+	const char* resolve_peripheral(uint64_t addr) const {
+		for (const auto& region : peripheral_regions) {
+			if (addr >= region.start && addr <= region.end)
+				return region.name.c_str();
+		}
+		return nullptr;
+	}
+
 	CoreExecStatus status = CoreExecStatus::Runnable;
 	std::unordered_set<uint64_t> breakpoints;
 	bool debug_mode = false;
+
 
 	sc_core::sc_event wfi_event;
 
 	std::string systemc_name;
 	tlm_utils::tlm_quantumkeeper quantum_keeper;
 	sc_core::sc_time cycle_time;
-	sc_core::sc_time cycle_counter;  // use a separate cycle counter, since cycle count can be inhibited
+	//! Cycles executed, as a time. Uses a separate counter, because the cycle count can be inhibited
+	//! (mcountinhibit.CY) while simulated time keeps running.
+	//! Counting it as a plain number instead, to save the division below, needs a second table of
+	//! per opcode cycle counts and is 3% slower.
+	sc_core::sc_time cycle_counter;
 	std::array<sc_core::sc_time, Opcode::NUMBER_OF_INSTRUCTIONS> instr_cycles;
 
 	static constexpr int64_t REG_MIN = INT64_MIN;
 	static constexpr int64_t REG32_MIN = INT32_MIN;
 	static constexpr unsigned xlen = 64;
 
-	ISS(uint64_t hart_id);
+	ISS(uint64_t hart_id, bool use_E_base_isa = false);
+
+	
+	void exec_step();
+	//! Drop the step of an instruction that raised a trap. See the comment on the definition.
+	void discard_trapped_step();
+	
+	uint64_t get_current_cycles();
+	
+	void init(instr_memory_if *instr_mem, data_memory_if *data_mem, clint_if *clint, uint64_t entrypoint, uint64_t sp);
+
+	void trigger_external_interrupt(PrivilegeLevel level) override;
+
+	void clear_external_interrupt(PrivilegeLevel level) override;
+
+	void trigger_timer_interrupt(bool status) override;
+
+	void trigger_software_interrupt(bool status) override;
+	
+	
+	void sys_exit() override;
+	unsigned get_syscall_register_index() override;
+	uint64_t read_register(unsigned idx) override;
+	void write_register(unsigned idx, uint64_t value) override;
+
+    std::vector<uint64_t> get_registers(void) override;
 
 	Architecture get_architecture(void) override {
 		return RV64;
@@ -187,30 +276,9 @@ struct ISS : public external_interrupt_target, public clint_interrupt_target, pu
 
 	void insert_breakpoint(uint64_t) override;
 	void remove_breakpoint(uint64_t) override;
-
-	void exec_step();
-
-	uint64_t _compute_and_get_current_cycles();
-
-	void init(instr_memory_if *instr_mem, data_memory_if *data_mem, clint_if *clint, uint64_t entrypoint, uint64_t sp);
-
-	void trigger_external_interrupt(PrivilegeLevel level) override;
-
-	void clear_external_interrupt(PrivilegeLevel level) override;
-
-	void trigger_timer_interrupt(bool status) override;
-
-	void trigger_software_interrupt(bool status) override;
-
-	void sys_exit() override;
-
-	uint64_t read_register(unsigned idx) override;
-
-	void write_register(unsigned idx, uint64_t value) override;
-
+	
 	uint64_t get_hart_id() override;
 
-	std::vector<uint64_t> get_registers(void) override;
 
 	void release_lr_sc_reservation() {
 		lr_sc_counter = 0;
@@ -223,6 +291,8 @@ struct ISS : public external_interrupt_target, public clint_interrupt_target, pu
 	void fp_update_exception_flags();
 	void fp_setup_rm();
 	void fp_require_not_off();
+	bool prompt_enable_isa(uint32_t ext_mask);
+	bool prompt_allow_misaligned_access(uint64_t addr, bool isLoad, unsigned alignment);
 
 	uint64_t get_csr_value(uint64_t addr);
 
@@ -255,10 +325,40 @@ struct ISS : public external_interrupt_target, public clint_interrupt_target, pu
 	template <unsigned Alignment, bool isLoad>
 	inline void trap_check_addr_alignment(uint64_t addr) {
 		if (unlikely(addr % Alignment)) {
+			if (allow_misaligned_access || prompt_allow_misaligned_access(addr, isLoad, Alignment))
+				return;
 			raise_trap(isLoad ? EXC_LOAD_ADDR_MISALIGNED : EXC_STORE_AMO_ADDR_MISALIGNED, addr);
 		}
 	}
 
+	//! Record a store for the tracer. 
+	// `memory_access_map` is an ordered map keyed by address
+	// filling it is a tree insert on every store. 
+	// only the (somewhat deprecated) dot export reads it, so it might be a good idea to remove in the future
+	inline void log_memory_store(uint64_t address, uint64_t apc){
+		if (!tracer.enabled()) {
+			return;
+		}
+		if (tracer.records_memory_map()) {
+			//update entry and invalidate last load
+			memory_access_map[address] = {apc, 0};
+		}
+		last_memory_access = {address, AccessType::STORE};
+		last_memory_peripheral = resolve_peripheral(address);
+	}
+	//! Record a load for the tracer. See `log_memory_store`.
+	inline void log_memory_read(uint64_t address, uint64_t apc){
+		if (!tracer.enabled()) {
+			return;
+		}
+		if (tracer.records_memory_map()) {
+			//update entry and keep last write
+			std::get<1>(memory_access_map[address]) = apc;
+		}
+		last_memory_access = {address, AccessType::LOAD};
+		last_memory_peripheral = resolve_peripheral(address);
+	}
+	
 	inline void execute_amo_w(Instruction &instr, std::function<int32_t(int32_t, int32_t)> operation) {
 		uint64_t addr = regs[instr.rs1()];
 		trap_check_addr_alignment<4, false>(addr);
@@ -327,7 +427,9 @@ struct ISS : public external_interrupt_target, public clint_interrupt_target, pu
 
 	void run() override;
 
-	void show();
+	//! Print the register file unless `registers` is false, then hand the trees to the trace
+	//! library. The trace is written either way: --quiet silences the registers, not the export.
+	void show(bool registers = true);
 };
 
 /* Do not call the run function of the ISS directly but use one of the Runner
@@ -335,8 +437,6 @@ struct ISS : public external_interrupt_target, public clint_interrupt_target, pu
 struct DirectCoreRunner : public sc_core::sc_module {
 	ISS &core;
 	std::string thread_name;
-
-	SC_HAS_PROCESS(DirectCoreRunner);
 
 	DirectCoreRunner(ISS &core) : sc_module(sc_core::sc_module_name(core.systemc_name.c_str())), core(core) {
 		thread_name = "run" + std::to_string(core.get_hart_id());

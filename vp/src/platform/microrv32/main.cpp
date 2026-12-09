@@ -7,7 +7,7 @@
 #include "iss.h"
 #include "mem.h"
 #include "memory.h"
-#include "syscall.h"
+#include "syscall_handler.h"
 #include "microrv32_uart.h"
 #include "microrv32_led.h"
 #include "microrv32_gpio.h"
@@ -17,7 +17,6 @@
 #include "gdb-mc/gdb_server.h"
 #include "gdb-mc/gdb_runner.h"
 
-#include <boost/io/ios_state.hpp>
 #include <boost/program_options.hpp>
 #include <iomanip>
 #include <iostream>
@@ -50,9 +49,8 @@ public:
 
 	BasicOptions(void) {
         	// clang-format off
-		add_options()
-			("use-E-base-isa", po::bool_switch(&use_E_base_isa), "use the E instead of the I integer base ISA")
-			("entry-point", po::value<std::string>(&entry_point.option),"set entry point address (ISS program counter)");
+		add_use_e_base_isa_option(use_E_base_isa);
+		add_entry_point_option(entry_point);
         	// clang-format on
 	}
 
@@ -84,7 +82,7 @@ int sc_main(int argc, char **argv) {
 	MicroRV32GPIO gpio_a("MicroRV32GPIO");
 
 	MemoryDMI dmi = MemoryDMI::create_start_size_mapping(mem.data, opt.mem_start_addr, mem.size);
-	InstrMemoryProxy instr_mem(dmi, core);
+	InstrMemoryProxy instr_mem(dmi, core, &iss_mem_if);
 
 	std::shared_ptr<BusLock> bus_lock = std::make_shared<BusLock>();
 	iss_mem_if.bus_lock = bus_lock;
@@ -108,6 +106,9 @@ int sc_main(int argc, char **argv) {
 
 	if (opt.intercept_syscalls)
 		core.sys = &sys;
+
+	core.tracer.configure(opt.trace_config());
+	core.ask_before_trap = opt.ask_before_trap;
 
 	// address mapping
 	bus.ports[0] = new PortMapping(opt.mem_start_addr, opt.mem_end_addr);

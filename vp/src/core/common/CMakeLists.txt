@@ -9,6 +9,6 @@ add_library(core-common
 		${HEADERS})
 
 target_include_directories(core-common PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(core-common PRIVATE pthread systemc)
+target_link_libraries(core-common PRIVATE pthread systemc dl)
 
 add_subdirectory(gdb-mc)

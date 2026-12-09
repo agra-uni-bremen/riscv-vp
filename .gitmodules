@@ -1,7 +1,7 @@
-[submodule "vp/src/core/common/gdb-mc/parser/mpc"]
+[submodule "vp/src/core/common/gdb-mc/libgdb/mpc"]
 	path = vp/src/core/common/gdb-mc/libgdb/mpc
 	url = https://github.com/orangeduck/mpc
-[submodule "tests/integration"]
+[submodule "vp/tests"]
 	path = vp/tests
 	url = https://github.com/agra-uni-bremen/vp-integration-tests.git
 [submodule "vp/src/platform/hwitl/virtual-bus"]
@@ -13,3 +13,9 @@
 [submodule "vp/src/vendor/systemc"]
 	path = vp/src/vendor/systemc
 	url = https://github.com/accellera-official/systemc.git
+[submodule "vp/src/lib/json"]
+	path = vp/src/lib/json
+	url = https://github.com/nlohmann/json.git
+[submodule "tests/isa/riscv-tests"]
+	path = tests/isa/riscv-tests
+	url = https://github.com/riscv-software-src/riscv-tests.git

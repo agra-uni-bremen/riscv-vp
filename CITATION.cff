@@ -6,6 +6,7 @@ title: RISC-V VP
 message: >-
   If you want to cite this software, please use the metadata from this file.
 type: software
+version: 2.0.0
 authors:
   - given-names: Vladimir
     family-names: Herdt
@@ -25,7 +26,17 @@ identifiers:
     value: 10.1016/j.sysarc.2020.101756
     description: >-
       RISC-V based virtual prototype: An extensible and configurable platform for the system-level
-repository-code: 'hhttps://github.com/agra-uni-bremen/riscv-vp'
+repository-code: 'https://github.com/agra-uni-bremen/riscv-vp'
 abstract: >-
-  RISC-V based virtual prototype: An extensible and configurable platform for the system-level 
+  RISC-V based virtual prototype: An extensible and configurable platform for the system-level
 license: MIT
+references:
+  - type: conference-paper
+    title: Identifying Hardware Optimizations for Neural Network Inference using Virtual Prototypes
+    authors:
+      - given-names: Jan
+        family-names: Zielasko
+      - given-names: Rolf
+        family-names: Drechsler
+    doi: 10.23919/DATE69613.2026.11539431
+    notes: Execution tracing (--trace-sequences and the trace exports)

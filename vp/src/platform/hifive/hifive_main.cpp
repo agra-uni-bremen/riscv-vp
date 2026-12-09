@@ -5,7 +5,7 @@
 #include "can.h"
 #include "oled/oled.hpp"
 #include "core/common/clint.h"
-#include "core/rv32/syscall.h"
+#include "core/rv32/syscall_handler.h"
 #include "elf_loader.h"
 #include "fe310_plic.h"
 #include "debug_memory.h"
@@ -23,7 +23,6 @@
 #include "gdb-mc/gdb_server.h"
 #include "gdb-mc/gdb_runner.h"
 
-#include <boost/io/ios_state.hpp>
 #include <boost/program_options.hpp>
 #include <iomanip>
 #include <iostream>
@@ -181,7 +180,7 @@ int sc_main(int argc, char **argv) {
 
 	MemoryDMI dram_dmi = MemoryDMI::create_start_size_mapping(dram.data, opt.dram_start_addr, dram.size);
 	MemoryDMI flash_dmi = MemoryDMI::create_start_size_mapping(flash.data, opt.flash_start_addr, flash.size);
-	InstrMemoryProxy instr_mem(flash_dmi, core);
+	InstrMemoryProxy instr_mem(flash_dmi, core, &iss_mem_if);
 
 	std::shared_ptr<BusLock> bus_lock = std::make_shared<BusLock>();
 	iss_mem_if.bus_lock = bus_lock;
@@ -208,8 +207,8 @@ int sc_main(int argc, char **argv) {
 	bus.ports[12] = new PortMapping(opt.spi2_start_addr,   opt.spi2_end_addr);
 	bus.ports[13] = new PortMapping(opt.uart1_start_addr,  opt.uart1_end_addr);
 
-	loader.load_executable_image(flash, flash.size, opt.flash_start_addr, false);
-	loader.load_executable_image(dram, dram.size, opt.dram_start_addr, false);
+	loader.load_executable_image(flash, flash.size, opt.flash_start_addr, false, true);
+	loader.load_executable_image(dram, dram.size, opt.dram_start_addr, false, true);
 
 	core.init(instr_mem_if, data_mem_if, &clint, loader.get_entrypoint(), rv32_align_address(opt.dram_end_addr));
 	sys.init(dram.data, opt.dram_start_addr, loader.get_heap_addr());
@@ -217,6 +216,9 @@ int sc_main(int argc, char **argv) {
 
 	if (opt.intercept_syscalls)
 		core.sys = &sys;
+
+	core.tracer.configure(opt.trace_config());
+	core.ask_before_trap = opt.ask_before_trap;
 
 	// connect TLM sockets
 	iss_mem_if.isock.bind(bus.tsocks[0]);

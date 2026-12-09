@@ -10,8 +10,12 @@ cache:
 
 default:
   before_script:
-    - apk update && apk add --no-cache build-base git boost-dev cmake git gdb-multiarch g++-riscv-none-elf gcc-riscv-none-elf newlib-riscv-none-elf valgrind socat
+    - apk update && apk add --no-cache build-base git boost-dev cmake gdb-multiarch g++-riscv-none-elf gcc-riscv-none-elf newlib-riscv-none-elf python3 valgrind socat
     - export RISCV_PREFIX=riscv-none-elf-
+    # Some programs under sw/ name the compiler riscv64-unknown-elf- or riscv32-unknown-elf-.
+    - mkdir -p /tmp/toolchain
+    - for tool in gcc g++ as ld objdump readelf; do for arch in riscv32 riscv64; do ln -sf "$(command -v riscv-none-elf-${tool})" "/tmp/toolchain/${arch}-unknown-elf-${tool}"; done; done
+    - export PATH="$PATH:/tmp/toolchain"
 
 build-vp:
   stage: build

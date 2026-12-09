@@ -1,0 +1,224 @@
+{
+ "comment": [
+  "Cases for tests/trace/check.py. Each one runs a program under a VP with a fixed set of",
+  "flags and compares the resulting trace against reference/<name>.json.",
+  "",
+  "Every case that records a trace runs at --trace-depth 6.",
+  "",
+  "A case with \"ci\": false is left out by --ci. It needs something the CI image does not",
+  "have (cross compiler with a C library).",
+  "",
+  "A case with \"model\": true is also compared against tests/trace/model.py. The model describes",
+  "RV32IM programs that do not trap and use no compressed instructions.",
+  "",
+  "A case with \"same_as\": \"<case>\" has no reference of its own. It must produce exactly the",
+  "files, counters and registers recorded for the named case."
+ ],
+ "cases": [
+  {
+   "name": "minimal",
+   "comment": "Five instructions. The smallest case that produces a tree at all.",
+   "vp": "tiny32-vp",
+   "program": "sw/trace-test-minimal",
+   "flags": [
+    "-e",
+    "--trace-depth",
+    "6"
+   ],
+   "model": true
+  },
+  {
+   "name": "default",
+   "comment": "The general case: arithmetic, branches and a loop.",
+   "vp": "tiny32-vp",
+   "program": "sw/trace-test-default",
+   "flags": [
+    "-e",
+    "--trace-depth",
+    "6"
+   ],
+   "model": true
+  },
+  {
+   "name": "memory",
+   "comment": "Pins the load and store bookkeeping: access counts, offset sums and the memory dependency edges.",
+   "vp": "tiny32-vp",
+   "program": "sw/trace-test-memory",
+   "flags": [
+    "-e",
+    "--trace-depth",
+    "6"
+   ],
+   "model": true
+  },
+  {
+   "name": "output-dep",
+   "comment": "Pins the output and anti dependency edges, which no other case reaches.",
+   "vp": "tiny32-vp",
+   "program": "sw/trace-test-output-dep",
+   "flags": [
+    "-e",
+    "--trace-depth",
+    "6"
+   ],
+   "model": true
+  },
+  {
+   "name": "prefix",
+   "comment": "Pins the true_weight counting, where overlapping windows sharing a prefix must not be counted twice.",
+   "vp": "tiny32-vp",
+   "program": "sw/trace-test-prefix",
+   "flags": [
+    "-e",
+    "--trace-depth",
+    "6"
+   ],
+   "model": true
+  },
+  {
+   "name": "rv32im",
+   "comment": "Every RV32IM instruction the model describes, every branch both taken and not taken at the same pc, every load and store width, and a call through a register other than ra.",
+   "vp": "tiny32-vp",
+   "program": "sw/trace-test-rv32im",
+   "flags": [
+    "-e",
+    "--trace-depth",
+    "6"
+   ],
+   "model": true
+  },
+  {
+   "name": "basic-c",
+   "comment": "A compiled C program rather than hand written assembly, so the instruction mix is realistic. Its array initializers make the compiler emit memcpy and memset, so unlike the other cases it needs a cross compiler with a C library",
+   "ci": false,
+   "vp": "tiny32-vp",
+   "program": "sw/basic-c",
+   "flags": [
+    "-e",
+    "--trace-depth",
+    "6"
+   ]
+  },
+  {
+   "name": "depth-4",
+   "comment": "A second depth. Depth changes which windows exist, so running two depths catches a change that only shows up at one of them.",
+   "vp": "tiny32-vp",
+   "program": "sw/trace-test-default",
+   "flags": [
+    "-e",
+    "--trace-depth",
+    "4"
+   ],
+   "model": true
+  },
+  {
+   "name": "basic-platform",
+   "comment": "The basic platform rather than tiny32. It has peripherals and a different memory map.",
+   "vp": "riscv-vp",
+   "program": "sw/trace-test-default",
+   "flags": [
+    "-e",
+    "--trace-depth",
+    "6"
+   ],
+   "model": true
+  },
+  {
+   "name": "rv64",
+   "comment": "The 64 bit ISS on the same program source, so the two architectures cannot drift apart unnoticed.",
+   "vp": "tiny64-vp",
+   "program": "sw/trace-test-minimal-rv64",
+   "flags": [
+    "-e",
+    "--trace-depth",
+    "6"
+   ],
+   "model": true
+  },
+  {
+   "name": "no-trace",
+   "comment": "The same program as basic-c with --no-trace. It writes no file, so the counters and the register file are the check: running without recording must not change what the program does.",
+   "vp": "tiny32-vp",
+   "program": "sw/basic-c",
+   "writes_files": false,
+   "ci": false,
+   "flags": [
+    "-e",
+    "--no-trace"
+   ]
+  },
+  {
+   "name": "untraced",
+   "comment": "Tracing is off unless a trace switch asks for it. Without one the VP writes no file and the program ends with the registers it has when traced.",
+   "vp": "tiny32-vp",
+   "program": "sw/trace-test-default",
+   "writes_files": false,
+   "flags": []
+  },
+  {
+   "name": "clint",
+   "comment": "A program that reaches the CLINT and the syscall region. Both sat inside the memory range on tiny32 until 2026-09-29, and the bus answers with the first port that contains an address, so memory hid them and this program never terminated. It runs in 20 ms; if it hangs, the memory map overlaps a peripheral again.",
+   "vp": "tiny32-vp",
+   "program": "sw/basic-asm",
+   "flags": [
+    "-e",
+    "--trace-depth",
+    "6"
+   ]
+  },
+  {
+   "name": "quiet",
+   "comment": "--quiet silences the register file, not the export: the trace files and counters must be those of `default`.",
+   "vp": "tiny32-vp",
+   "program": "sw/trace-test-default",
+   "flags": [
+    "-e",
+    "--trace-depth",
+    "6",
+    "--quiet"
+   ],
+   "same_as": "default",
+   "prints_registers": false
+  },
+  {
+   "name": "performance-mode",
+   "comment": "--performance-mode raises the TLM quantum. A program that does not read the timer must produce the same trace and the same registers with it.",
+   "vp": "tiny32-vp",
+   "program": "sw/trace-test-default",
+   "same_as": "default",
+   "flags": [
+    "-e",
+    "--trace-depth",
+    "6",
+    "--performance-mode"
+   ]
+  },
+  {
+   "name": "no-dmi",
+   "comment": "--no-dmi sends every fetch, load and store over the bus instead of through direct memory access. The result must not change.",
+   "vp": "tiny32-vp",
+   "program": "sw/trace-test-rv32im",
+   "same_as": "rv32im",
+   "flags": [
+    "-e",
+    "--trace-depth",
+    "6",
+    "--no-dmi"
+   ]
+  },
+  {
+   "name": "basic-c-performance-mode",
+   "comment": "The same pin as performance-mode on a compiled C program.",
+   "ci": false,
+   "vp": "tiny32-vp",
+   "program": "sw/basic-c",
+   "same_as": "basic-c",
+   "flags": [
+    "-e",
+    "--trace-depth",
+    "6",
+    "--performance-mode"
+   ]
+  }
+ ]
+}

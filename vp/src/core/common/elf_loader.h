@@ -1,11 +1,13 @@
 #pragma once
 
-#include <boost/iostreams/device/mapped_file.hpp>
 #include <exception>
+#include <sstream>
+#include <stdexcept>
 #include <cstdint>
 #include <vector>
 
 #include "load_if.h"
+#include "util/mapped_file.h"
 
 template <typename T>
 struct GenericElfLoader {
@@ -17,13 +19,11 @@ struct GenericElfLoader {
 	static_assert(sizeof(addr_t) == sizeof(Elf_Ehdr::e_entry), "architecture mismatch");
 
 	const char *filename;
-	boost::iostreams::mapped_file_source elf;
+	MappedFile elf;
 	const Elf_Ehdr *hdr;
 
-	struct load_executable_exception : public std::exception {
-		const char * what () const throw () {
-			return "Tried loading invalid elf layout";
-		}
+	struct load_executable_exception : public std::runtime_error {
+		using std::runtime_error::runtime_error;
 	};
 
 	GenericElfLoader(const char *filename) : filename(filename), elf(filename) {
@@ -39,6 +39,14 @@ struct GenericElfLoader {
 			const Elf_Phdr *p =
 			    reinterpret_cast<const typename T::Elf_Phdr *>(elf.data() + hdr->e_phoff + hdr->e_phentsize * i);
 
+			// if(!p){
+			// 	printf("Error loading header\n");
+			// 	std::cerr << "[elf_loader] ";
+			// 	std::cerr << "Elf PHDR invalid section:" << i << std::endl;
+			// 	print_phdr(std::cerr, *p, 2);
+			// 	throw load_executable_exception();
+			// }
+			//TODO ERROR invalid file descriptor when running riot examples
 			if (p->p_type != T::PT_LOAD)
 				continue;
 
@@ -70,35 +78,27 @@ struct GenericElfLoader {
 	    return os;
 	}
 
-	void load_executable_image(load_if &load_if, addr_t size, addr_t offset, bool use_vaddr = true) {
+	// Copies every loadable segment of the program into the memory of `size` bytes at `offset`.
+	// A segment that does not fit completely into the memory is an error. A platform with more
+	// than one memory calls this once per memory with `other_memories` set: then a segment that
+	// lies completely outside this memory belongs to another one and is skipped.
+	void load_executable_image(load_if &load_if, addr_t size, addr_t offset, bool use_vaddr = true,
+	                           bool other_memories = false) {
+		// 64 bit, so memory that ends at the top of the 32 bit address space does not wrap to 0
+		const uint64_t memory_end = uint64_t(offset) + size;
 		for (auto p : get_load_sections()) {
-			auto addr = p->p_paddr;
-			if (use_vaddr)
-				addr = p->p_vaddr;
+			uint64_t addr = use_vaddr ? p->p_vaddr : p->p_paddr;
+			const uint64_t segment_end = addr + p->p_memsz;
 
-			// If the modeled virtual platform separates Flash and DRAM
-			// (like the hifive-vp does) we call load_executable_image
-			// once for each memory segment (i.e. once for the Flash and
-			// once for the DRAM). As such, we must skip all ELF regions
-			// which are not covered by the passed memory segment.
-			if (!(addr >= offset && addr < (offset + size)))
+			const bool outside = segment_end <= offset || addr >= memory_end;
+			if (outside && other_memories)
 				continue;
-
-			if (addr < offset) {
-				std::cerr << "[elf_loader] ";
-				std::cerr << "Offset overlaps into section:" << std::endl;
-				std::cerr << "\t0x" << std::hex << +addr << " < " << +offset << std::endl;
-				print_phdr(std::cerr, *p, 2);
-				throw load_executable_exception();
-			}
-
-			if (addr + p->p_memsz >= offset + size) {
-				std::cerr << "[elf_loader] ";
-				std::cerr << "Section does not fit in target memory" << std::endl;
-				std::cerr << "\t0x" << std::hex << +addr << " + size 0x" << +p->p_memsz;
-				std::cerr << " would overflow offset 0x" << +offset << " + size 0x" << +size << std::endl;
-				print_phdr(std::cerr, *p, 2);
-				throw load_executable_exception();
+			if (outside || addr < offset || segment_end > memory_end) {
+				std::ostringstream message;
+				message << "cannot load '" << filename << "': the segment at 0x" << std::hex << addr << "-0x"
+				        << segment_end - 1 << (outside ? " lies outside" : " does not fit into")
+				        << " the memory at 0x" << uint64_t(offset) << "-0x" << memory_end - 1;
+				throw load_executable_exception(message.str());
 			}
 
 			auto idx = addr - offset;
@@ -123,9 +123,8 @@ struct GenericElfLoader {
 	}
 
 	addr_t get_heap_addr() {
-		// return first 8 byte aligned address after the memory image
-		auto s = get_memory_end();
-		return s + s % 8;
+		// first 8 byte aligned address at or after the end of the memory image
+		return (get_memory_end() + 7) & ~addr_t(7);
 	}
 
 	addr_t get_entrypoint() {

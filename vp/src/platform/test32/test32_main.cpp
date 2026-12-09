@@ -7,7 +7,7 @@
 #include "iss.h"
 #include "mem.h"
 #include "memory.h"
-#include "syscall.h"
+#include "syscall_handler.h"
 #include "platform/common/options.h"
 
 #include "gdb-mc/gdb_server.h"
@@ -15,13 +15,19 @@
 
 #include "htif.h"
 
-#include <boost/io/ios_state.hpp>
 #include <boost/program_options.hpp>
 #include <iomanip>
 #include <iostream>
 #include <fstream>
 
+// test64-vp is this file compiled against the rv64 core with TEST_RV64 defined, see ../test64.
+#ifdef TEST_RV64
+using namespace rv64;
+#define align_address rv64_align_address
+#else
 using namespace rv32;
+#define align_address rv32_align_address
+#endif
 namespace po = boost::program_options;
 
 class TestOptions : public Options {
@@ -44,15 +50,14 @@ public:
     bool use_E_base_isa = false;
 
 	TestOptions(void) {
-		// clang-format off
-		add_options()
-			("memory-start", po::value<unsigned int>(&mem_start_addr),"set memory start address")
-			("memory-size", po::value<unsigned int>(&mem_size), "set memory size")
-			("use-E-base-isa", po::bool_switch(&use_E_base_isa), "use the E instead of the I integer base ISA")
-			("max-instrs", po::value<unsigned int>(&max_test_instrs), "maximum number of instructions to execute (soft limit, checked periodically)")
-			("signature", po::value<std::string>(&test_signature)->default_value(""), "output filename for the test execution signature")
-			("isa", po::value<std::string>(&isa)->default_value("imacfnus"), "output filename for the test execution signature");
-		// clang-format on
+        add_memory_options(mem_start_addr, mem_size);
+        add_use_e_base_isa_option(use_E_base_isa);
+        // clang-format off
+        add_options()
+            ("max-instrs", po::value<unsigned int>(&max_test_instrs), "maximum number of instructions to execute (soft limit, checked periodically)")
+            ("signature", po::value<std::string>(&test_signature)->default_value(""), "output filename for the test execution signature")
+            ("isa", po::value<std::string>(&isa)->default_value("imacfnus"), "ISA string for test execution (default: imacfnus)");
+        // clang-format on
 	}
 
 	void parse(int argc, char **argv) override {
@@ -66,7 +71,7 @@ void dump_test_signature(TestOptions &opt, uint8_t *mem, ELFLoader &loader) {
     auto end_sig = loader.get_end_signature_address();
 
     {
-        boost::io::ios_flags_saver ifs(std::cout);
+        IosFlagsSaver ifs(std::cout);
         std::cout << std::hex;
         std::cout << "begin_signature: " << begin_sig << std::endl;
         std::cout << "end_signature: " << end_sig << std::endl;
@@ -99,6 +104,7 @@ int sc_main(int argc, char **argv) {
 
     tlm::tlm_global_quantum::instance().set(sc_core::sc_time(opt.tlm_global_quantum, sc_core::SC_NS));
 
+    std::string out_file = opt.output_file;
     ISS core(0, opt.use_E_base_isa);
     MMU mmu(core);
     CombinedMemoryInterface core_mem_if("MemoryInterface0", core, &mmu);
@@ -110,7 +116,7 @@ int sc_main(int argc, char **argv) {
     DebugMemoryInterface dbg_if("DebugMemoryInterface");
 
     MemoryDMI dmi = MemoryDMI::create_start_size_mapping(mem.data, opt.mem_start_addr, mem.size);
-    InstrMemoryProxy instr_mem(dmi, core);
+    InstrMemoryProxy instr_mem(dmi, core, &core_mem_if);
 
     std::shared_ptr<BusLock> bus_lock = std::make_shared<BusLock>();
     core_mem_if.bus_lock = bus_lock;
@@ -124,12 +130,15 @@ int sc_main(int argc, char **argv) {
     }
 
     loader.load_executable_image(mem, mem.size, opt.mem_start_addr);
-    core.init(instr_mem_if, data_mem_if, &clint, loader.get_entrypoint(), rv32_align_address(opt.mem_end_addr));
+    core.init(instr_mem_if, data_mem_if, &clint, loader.get_entrypoint(), align_address(opt.mem_end_addr));
     sys.init(mem.data, opt.mem_start_addr, loader.get_heap_addr());
     sys.register_core(&core);
 
     if (opt.intercept_syscalls)
         core.sys = &sys;
+
+    core.tracer.configure(opt.trace_config());
+    core.ask_before_trap = opt.ask_before_trap;
 
     // setup port mapping
     bus.ports[0] = new PortMapping(opt.mem_start_addr, opt.mem_end_addr);
@@ -159,20 +168,18 @@ int sc_main(int argc, char **argv) {
         new DirectCoreRunner(core);
     }
 
+    uint64_t to_host_value = 0;
     {
         auto addr = loader.get_to_host_address();
         uint8_t *p = &(mem.data[addr - opt.mem_start_addr]);
         assert (((uintptr_t)p) % 8 == 0);  // correct alignment for uint64_t
-        auto to_host_callback = [&core](uint64_t x) {
-            if (x == 1) {
-                //NOTE: the "scall" benchmark (RISC-V compliance) still requires HTIF support for successful completion ...
+        // A test ends by writing tohost: 1 is a pass, and any other nonzero value is a failure.
+        // riscv-tests write (number of the failing test << 1) | 1.
+        auto to_host_callback = [&core, &to_host_value](uint64_t x) {
+            if (x != 0) {
+                to_host_value = x;
+                std::cout << "to-host: " << std::to_string(x) << std::endl;
                 core.sys_exit();
-            } else {
-                if (x != 0) {
-                    std::cout << "to-host: " << std::to_string(x) << std::endl;
-                    core.sys_exit();
-                }
-                //throw std::runtime_error("to-host: " + std::to_string(x));
             }
         };
         new HTIF("HTIF", (uint64_t*)p, &core.total_num_instr, opt.max_test_instrs, to_host_callback);
@@ -209,5 +216,9 @@ int sc_main(int argc, char **argv) {
         dump_test_signature(opt, mem.data, loader);
     }
 
+    if (to_host_value > 1) {
+        std::cout << "test failed: tohost " << to_host_value << ", test number " << (to_host_value >> 1) << std::endl;
+        return 1;
+    }
     return 0;
 }

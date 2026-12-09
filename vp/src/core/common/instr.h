@@ -3,9 +3,14 @@
 
 #include <stdint.h>
 #include <array>
+#include <vector>
+#include <list>
 #include <iostream>
+#include <sstream>
+#include <map>
 
 #include "core_defs.h"
+// #include "trace.h"
 
 namespace Opcode {
 // opcode masks used to decode an instruction
@@ -436,10 +441,28 @@ enum class Type {
 	R4,
 };
 
+enum class MemoryRegion {
+	NONE = 0, 
+	FRAME = 1,
+	STACK = 2,
+	HEAP = 4,
+	OTHER = 8,
+	PERIPHERAL = 16
+};
+inline MemoryRegion operator|(MemoryRegion a, MemoryRegion b)
+{
+    return static_cast<MemoryRegion>(static_cast<uint>(a) | static_cast<uint>(b));
+}
+inline MemoryRegion operator&(MemoryRegion a, MemoryRegion b)
+{
+    return static_cast<MemoryRegion>(static_cast<uint>(a) & static_cast<uint>(b));
+}
+
 extern std::array<const char*, NUMBER_OF_INSTRUCTIONS> mappingStr;
 extern std::array<const char*, 32> regnamePrettyStr;
 
-Type getType(Mapping mapping);
+ Type getType(Mapping mapping);
+
 }  // namespace Opcode
 
 #define BIT_RANGE(instr, upper, lower) (instr & (((1 << (upper - lower + 1)) - 1) << lower))

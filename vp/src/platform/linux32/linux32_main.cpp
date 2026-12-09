@@ -12,7 +12,7 @@
 #include "platform/common/slip.h"
 #include "platform/common/uart.h"
 #include "prci.h"
-#include "syscall.h"
+#include "syscall_handler.h"
 #include "debug.h"
 #include "util/options.h"
 #include "platform/common/options.h"
@@ -20,7 +20,6 @@
 #include "gdb-mc/gdb_server.h"
 #include "gdb-mc/gdb_runner.h"
 
-#include <boost/io/ios_state.hpp>
 #include <boost/program_options.hpp>
 #include <iomanip>
 #include <iostream>
@@ -64,10 +63,9 @@ public:
 
 	LinuxOptions(void) {
         	// clang-format off
+		add_memory_options(mem_start_addr, mem_size);
+		add_entry_point_option(entry_point);
 		add_options()
-			("memory-start", po::value<unsigned int>(&mem_start_addr),"set memory start address")
-			("memory-size", po::value<unsigned int>(&mem_size), "set memory size")
-			("entry-point", po::value<std::string>(&entry_point.option),"set entry point address (ISS program counter)")
 			("dtb-file", po::value<std::string>(&dtb_file)->required(), "dtb file for boot loading")
 			("tun-device", po::value<std::string>(&tun_device), "tun device used by SLIP");
         	// clang-format on
@@ -88,7 +86,7 @@ class Core {
 	InstrMemoryProxy imemif;
 
 	Core(unsigned int id, MemoryDMI dmi)
-	    : iss(id), mmu(iss), memif(("MemoryInterface" + std::to_string(id)).c_str(), iss, &mmu), imemif(dmi, iss) {
+	    : iss(id), mmu(iss), memif(("MemoryInterface" + std::to_string(id)).c_str(), iss, &mmu), imemif(dmi, iss, &memif) {
 		return;
 	}
 
@@ -152,6 +150,9 @@ int sc_main(int argc, char **argv) {
 		sys.register_core(&cores[i]->iss);
 		if (opt.intercept_syscalls)
 			cores[i]->iss.sys = &sys;
+		//each core gets its own hart id so their exported files do not collide
+		cores[i]->iss.tracer.configure(opt.trace_config(i));
+		cores[i]->iss.ask_before_trap = opt.ask_before_trap;
 	}
 
 	// setup port mapping

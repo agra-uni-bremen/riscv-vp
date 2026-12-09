@@ -16,7 +16,7 @@
 #include "memory_mapped_file.h"
 #include "sensor.h"
 #include "sensor2.h"
-#include "syscall.h"
+#include "syscall_handler.h"
 #include "uart.h"
 #include "util/options.h"
 #include "platform/common/options.h"
@@ -24,11 +24,9 @@
 #include "gdb-mc/gdb_server.h"
 #include "gdb-mc/gdb_runner.h"
 
-#include <boost/io/ios_state.hpp>
 #include <boost/program_options.hpp>
 #include <iomanip>
 #include <iostream>
-
 
 using namespace rv32;
 namespace po = boost::program_options;
@@ -79,17 +77,16 @@ public:
 
 	BasicOptions(void) {
         	// clang-format off
+		add_quiet_option(quiet);
+		add_memory_options(mem_start_addr, mem_size);
+		add_use_e_base_isa_option(use_E_base_isa);
+		add_entry_point_option(entry_point);
 		add_options()
-			("quiet", po::bool_switch(&quiet), "do not output register values on exit")
-			("memory-start", po::value<unsigned int>(&mem_start_addr),"set memory start address")
-			("memory-size", po::value<unsigned int>(&mem_size), "set memory size")
-			("use-E-base-isa", po::bool_switch(&use_E_base_isa), "use the E instead of the I integer base ISA")
-			("entry-point", po::value<std::string>(&entry_point.option),"set entry point address (ISS program counter)")
-			("mram-image", po::value<std::string>(&mram_image)->default_value(""),"MRAM image file for persistency")
+			("mram-image", po::value<std::string>(&mram_image)->default_value(""), "MRAM image file for persistence")
 			("mram-image-size", po::value<unsigned int>(&mram_size), "MRAM image size")
-			("flash-device", po::value<std::string>(&flash_device)->default_value(""),"blockdevice for flash emulation")
-			("network-device", po::value<std::string>(&network_device)->default_value(""),"name of the tap network adapter, e.g. /dev/tap6")
-			("signature", po::value<std::string>(&test_signature)->default_value(""),"output filename for the test execution signature");
+			("flash-device", po::value<std::string>(&flash_device)->default_value(""), "block device for flash emulation")
+			("network-device", po::value<std::string>(&network_device)->default_value(""), "name of the tap network adapter, e.g. /dev/tap6")
+			("signature", po::value<std::string>(&test_signature)->default_value(""), "output filename for the test execution signature");
         	// clang-format on
 	};
 
@@ -111,7 +108,6 @@ public:
 		assert(mram_end_addr < dma_start_addr && "MRAM too big, would overlap memory");
 	}
 };
-
 
 int sc_main(int argc, char **argv) {
 	BasicOptions opt;
@@ -142,7 +138,7 @@ int sc_main(int argc, char **argv) {
 	DebugMemoryInterface dbg_if("DebugMemoryInterface");
 
 	MemoryDMI dmi = MemoryDMI::create_start_size_mapping(mem.data, opt.mem_start_addr, mem.size);
-	InstrMemoryProxy instr_mem(dmi, core);
+	InstrMemoryProxy instr_mem(dmi, core, &iss_mem_if);
 
 	std::shared_ptr<BusLock> bus_lock = std::make_shared<BusLock>();
 	iss_mem_if.bus_lock = bus_lock;
@@ -179,6 +175,9 @@ int sc_main(int argc, char **argv) {
 		core.sys = &sys;
 	core.error_on_zero_traphandler = opt.error_on_zero_traphandler;
 
+	core.tracer.configure(opt.trace_config());
+	core.ask_before_trap = opt.ask_before_trap;
+
 	// address mapping
 	{
 		unsigned it = 0;
@@ -196,6 +195,21 @@ int sc_main(int argc, char **argv) {
 		bus.ports[it++] = new PortMapping(opt.display_start_addr, opt.display_end_addr);
 		bus.ports[it++] = new PortMapping(opt.sys_start_addr, opt.sys_end_addr);
 	}
+
+	// register peripheral address ranges with the core for system-level access tracking
+	// (excludes RAM, which keeps its existing HEAP/STACK/FRAME classification)
+	core.register_peripheral_region("CLINT", opt.clint_start_addr, opt.clint_end_addr);
+	core.register_peripheral_region("PLIC", opt.plic_start_addr, opt.plic_end_addr);
+	core.register_peripheral_region("Terminal", opt.term_start_addr, opt.term_end_addr);
+	core.register_peripheral_region("UART", opt.uart_start_addr, opt.uart_end_addr);
+	core.register_peripheral_region("Sensor", opt.sensor_start_addr, opt.sensor_end_addr);
+	core.register_peripheral_region("DMA", opt.dma_start_addr, opt.dma_end_addr);
+	core.register_peripheral_region("Sensor2", opt.sensor2_start_addr, opt.sensor2_end_addr);
+	core.register_peripheral_region("MRAM", opt.mram_start_addr, opt.mram_end_addr);
+	core.register_peripheral_region("Flash", opt.flash_start_addr, opt.flash_end_addr);
+	core.register_peripheral_region("Ethernet", opt.ethernet_start_addr, opt.ethernet_end_addr);
+	core.register_peripheral_region("Display", opt.display_start_addr, opt.display_end_addr);
+	core.register_peripheral_region("Syscall", opt.sys_start_addr, opt.sys_end_addr);
 
 	// connect TLM sockets
 	iss_mem_if.isock.bind(bus.tsocks[0]);
@@ -246,15 +260,14 @@ int sc_main(int argc, char **argv) {
 	if (opt.quiet)
 		sc_core::sc_report_handler::set_verbosity_level(sc_core::SC_NONE);
 	sc_core::sc_start();
-	if (!opt.quiet)
-		core.show();
+	core.show(!opt.quiet);
 
 	if (opt.test_signature != "") {
 		auto begin_sig = loader.get_begin_signature_address();
 		auto end_sig = loader.get_end_signature_address();
 
 		{
-			boost::io::ios_flags_saver ifs(cout);
+			IosFlagsSaver ifs(cout);
 			std::cout << std::hex;
 			std::cout << "begin_signature: " << begin_sig << std::endl;
 			std::cout << "end_signature: " << end_sig << std::endl;

@@ -5,6 +5,7 @@
 #include <cassert>
 #include <stdexcept>
 
+
 constexpr uint32_t LUI_MASK = 0b00000000000000000000000001111111;
 constexpr uint32_t LUI_ENCODING = 0b00000000000000000000000000110111;
 constexpr uint32_t AUIPC_MASK = 0b00000000000000000000000001111111;
@@ -613,6 +614,8 @@ std::array<const char *, Opcode::NUMBER_OF_INSTRUCTIONS> Opcode::mappingStr = {
     "WFI",
     "SFENCE_VMA",
 };
+
+extern std::array<const char*, Opcode::NUMBER_OF_INSTRUCTIONS> mappingStr;
 
 Opcode::Type Opcode::getType(Opcode::Mapping mapping) {
 	switch (mapping) {

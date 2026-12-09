@@ -1,17 +1,46 @@
 #include "iss.h"
+#include "util/numeric.h"
 
-// to save *cout* format setting, see *ISS::show*
-#include <boost/io/ios_state.hpp>
-// for safe down-cast
-#include <boost/lexical_cast.hpp>
+#include <iostream>
+#include <algorithm>
+#include <sstream>
+#include <iomanip>
+#include <poll.h>
+#include <unistd.h>
+
+#include <cstdlib>
+
 
 using namespace rv32;
 
+static const char *isa_extension_name(uint32_t ext_mask) {
+	switch (ext_mask) {
+		case M_ISA_EXT:
+			return "M";
+		case A_ISA_EXT:
+			return "A";
+		case F_ISA_EXT:
+			return "F";
+		case D_ISA_EXT:
+			return "D";
+		case C_ISA_EXT:
+			return "C";
+		default:
+			return "unknown";
+	}
+}
+
 #define RAISE_ILLEGAL_INSTRUCTION() raise_trap(EXC_ILLEGAL_INSTR, instr.data());
 
-#define REQUIRE_ISA(X)          \
-    if (!(csrs.misa.reg & X))   \
-        RAISE_ILLEGAL_INSTRUCTION()
+/* #define REQUIRE_ISA(X)          \
+//     if (!(csrs.misa.reg & X))   \
+//         RAISE_ILLEGAL_INSTRUCTION()*/
+
+#define REQUIRE_ISA(X)                                       \
+		if (!(csrs.misa.reg & (X))) {                           \
+			if (!prompt_enable_isa((X)))                          \
+				RAISE_ILLEGAL_INSTRUCTION();                       \
+		}                                                      \
 
 #define RD instr.rd()
 #define RS1 instr.rs1()
@@ -86,7 +115,7 @@ ISS::ISS(uint32_t hart_id, bool use_E_base_isa) : systemc_name("Core-" + std::to
 	if (use_E_base_isa)
 		csrs.misa.select_E_base_isa();
 
-	sc_core::sc_time qt = tlm::tlm_global_quantum::instance().get();
+	[[maybe_unused]] sc_core::sc_time qt = tlm::tlm_global_quantum::instance().get();
 	cycle_time = sc_core::sc_time(10, sc_core::SC_NS);
 
 	assert(qt >= cycle_time);
@@ -114,15 +143,28 @@ ISS::ISS(uint32_t hart_id, bool use_E_base_isa) : systemc_name("Core-" + std::to
 	instr_cycles[Opcode::REM] = mul_div_cycles;
 	instr_cycles[Opcode::REMU] = mul_div_cycles;
 	op = Opcode::UNDEF;
+
+	block_on_wfi(false);
 }
 
 void ISS::exec_step() {
 	assert(((pc & ~pc_alignment_mask()) == 0) && "misaligned instruction");
 
+	//Open the step before anything that can raise a trap. 
+	//The slot about to be overwritten ends the oldest window, so that window is inserted first. 
+	//Everything from here to the end of this function can throw, and `run_step` therefore calls `discard_trapped_step`. 
+	//Opening it later would leave a trap during the fetch with a step that is closed but was never opened.
+	uint64_t cycles_diff = 0;
+	if (tracer.enabled()) {
+		cycles_diff = get_current_cycles() - prev_cycles;
+		tracer.begin_step();
+	}
+
 	try {
 		uint32_t mem_word = instr_mem->load_instr(pc);
 		instr = Instruction(mem_word);
 	} catch (SimulationTrap &e) {
+		printf("[ISS] ERROR: instruction fetch fault at address 0x%08x\n", pc);
 		op = Opcode::UNDEF;
 		instr = Instruction(0);
 		throw;
@@ -138,6 +180,21 @@ void ISS::exec_step() {
 		pc += 4;
 	}
 
+	// The progress report shows that a long traced run still executes new code, and ISE reads
+	// the instruction count from it. The last steps come from the tracer, so without tracing
+	// there is nothing to report.
+	if (csrs.instret.reg >= next_progress_report && tracer.enabled()) {
+		next_progress_report += progress_report_interval;
+		// colored progress output (ANSI colors), on stderr so that it does not mix with the program's output
+		fprintf(stderr, "\x1b[1;36m[Progress]\x1b[0m Executed \x1b[32m%lu\x1b[0m instructions. Last 5 steps:\n", csrs.instret.reg);
+		for (unsigned i = 0; i < 5; ++i) {
+			const ExecutionInfo &step = tracer.recent_step(i);
+			fprintf(stderr, "  PC: \x1b[33m0x%08lx\x1b[0m, Opcode: \x1b[35m%s\x1b[0m\n",
+				   step.last_executed_pc,
+				   Opcode::mappingStr[step.last_executed_instruction]);
+		}
+	}
+
 	if (trace) {
 		printf("core %2u: prv %1x: pc %8x: %s ", csrs.mhartid.reg, prv, last_pc, Opcode::mappingStr[op]);
 		switch (Opcode::getType(op)) {
@@ -145,6 +202,13 @@ void ISS::exec_step() {
 				printf(COLORFRMT ", " COLORFRMT ", " COLORFRMT, COLORPRINT(regcolors[instr.rd()], regnames[instr.rd()]),
 				       COLORPRINT(regcolors[instr.rs1()], regnames[instr.rs1()]),
 				       COLORPRINT(regcolors[instr.rs2()], regnames[instr.rs2()]));
+				break;
+			case Opcode::Type::R4:
+				printf(COLORFRMT ", " COLORFRMT ", " COLORFRMT ", " COLORFRMT,
+				       COLORPRINT(regcolors[instr.rd()], regnames[instr.rd()]),
+				       COLORPRINT(regcolors[instr.rs1()], regnames[instr.rs1()]),
+				       COLORPRINT(regcolors[instr.rs2()], regnames[instr.rs2()]),
+				       COLORPRINT(regcolors[instr.rs3()], regnames[instr.rs3()]));
 				break;
 			case Opcode::Type::I:
 				printf(COLORFRMT ", " COLORFRMT ", 0x%x", COLORPRINT(regcolors[instr.rd()], regnames[instr.rd()]),
@@ -168,6 +232,13 @@ void ISS::exec_step() {
 		}
 		puts("");
 	}
+
+		//printf("OP: %s\n", Opcode::mappingStr[op]);
+	#ifdef trace_parameter
+	int64_t last_parameter = NO_PARAMETER;
+	BranchOutcome last_branch_outcome = BranchOutcome::NONE;
+	int64_t last_branch_offset = 0;
+	#endif
 
 	switch (op) {
 		case Opcode::UNDEF:
@@ -209,9 +280,15 @@ void ISS::exec_step() {
 			regs[instr.rd()] = regs[instr.rs1()] - regs[instr.rs2()];
 			break;
 
-		case Opcode::SLL:
-			regs[instr.rd()] = regs[instr.rs1()] << regs.shamt(instr.rs2());
+		case Opcode::SLL: {
+			auto shift_amount = regs.shamt(instr.rs2());
+			regs[instr.rd()] = regs[instr.rs1()] << shift_amount;
+			
+			#ifdef trace_parameter
+			last_parameter = shift_amount;
+			#endif
 			break;
+		}
 
 		case Opcode::SLT:
 			regs[instr.rd()] = regs[instr.rs1()] < regs[instr.rs2()];
@@ -221,13 +298,25 @@ void ISS::exec_step() {
 			regs[instr.rd()] = ((uint32_t)regs[instr.rs1()]) < ((uint32_t)regs[instr.rs2()]);
 			break;
 
-		case Opcode::SRL:
-			regs[instr.rd()] = ((uint32_t)regs[instr.rs1()]) >> regs.shamt(instr.rs2());
-			break;
+		case Opcode::SRL: {
+			auto shift_amount = regs.shamt(instr.rs2());
+			regs[instr.rd()] = ((uint32_t)regs[instr.rs1()]) >> shift_amount;
 
-		case Opcode::SRA:
-			regs[instr.rd()] = regs[instr.rs1()] >> regs.shamt(instr.rs2());
+			#ifdef trace_parameter
+			last_parameter = shift_amount;
+			#endif
 			break;
+		}
+
+		case Opcode::SRA: {
+			auto shift_amount = regs.shamt(instr.rs2());
+			regs[instr.rd()] = regs[instr.rs1()] >> shift_amount;
+
+			#ifdef trace_parameter
+			last_parameter = shift_amount;
+			#endif
+			break;
+		}
 
 		case Opcode::XOR:
 			regs[instr.rd()] = regs[instr.rs1()] ^ regs[instr.rs2()];
@@ -243,14 +332,23 @@ void ISS::exec_step() {
 
 		case Opcode::SLLI:
 			regs[instr.rd()] = regs[instr.rs1()] << instr.shamt();
+			#ifdef trace_parameter
+			last_parameter = instr.shamt();
+			#endif
 			break;
 
 		case Opcode::SRLI:
 			regs[instr.rd()] = ((uint32_t)regs[instr.rs1()]) >> instr.shamt();
+			#ifdef trace_parameter
+			last_parameter = instr.shamt();
+			#endif
 			break;
 
 		case Opcode::SRAI:
 			regs[instr.rd()] = regs[instr.rs1()] >> instr.shamt();
+			#ifdef trace_parameter
+			last_parameter = instr.shamt();
+			#endif
 			break;
 
 		case Opcode::LUI:
@@ -266,6 +364,11 @@ void ISS::exec_step() {
 			pc = last_pc + instr.J_imm();
 			trap_check_pc_alignment();
 			regs[instr.rd()] = link;
+			#ifdef trace_parameter
+			last_parameter = pc;
+			last_branch_offset = instr.J_imm();
+			last_branch_outcome = BranchOutcome::TAKEN;
+			#endif
 		} break;
 
 		case Opcode::JALR: {
@@ -273,92 +376,154 @@ void ISS::exec_step() {
 			pc = (regs[instr.rs1()] + instr.I_imm()) & ~1;
 			trap_check_pc_alignment();
 			regs[instr.rd()] = link;
+			#ifdef trace_parameter
+			last_parameter = pc;
+			last_branch_offset = instr.I_imm(); //offset relative to rs1, the target itself is dynamic
+			last_branch_outcome = BranchOutcome::TAKEN;
+			#endif
 		} break;
 
 		case Opcode::SB: {
 			uint32_t addr = regs[instr.rs1()] + instr.S_imm();
 			mem->store_byte(addr, regs[instr.rs2()]);
+			log_memory_store(addr, last_pc);
 		} break;
 
 		case Opcode::SH: {
 			uint32_t addr = regs[instr.rs1()] + instr.S_imm();
 			trap_check_addr_alignment<2, false>(addr);
 			mem->store_half(addr, regs[instr.rs2()]);
+			log_memory_store(addr, last_pc);
 		} break;
 
 		case Opcode::SW: {
 			uint32_t addr = regs[instr.rs1()] + instr.S_imm();
 			trap_check_addr_alignment<4, false>(addr);
 			mem->store_word(addr, regs[instr.rs2()]);
+			log_memory_store(addr, last_pc);
+			// std::cout << "log " << std::get<0>(last_memory_access) << std::endl;
 		} break;
 
 		case Opcode::LB: {
 			uint32_t addr = regs[instr.rs1()] + instr.I_imm();
 			regs[instr.rd()] = mem->load_byte(addr);
+			log_memory_read(addr, last_pc);
 		} break;
 
 		case Opcode::LH: {
 			uint32_t addr = regs[instr.rs1()] + instr.I_imm();
 			trap_check_addr_alignment<2, true>(addr);
 			regs[instr.rd()] = mem->load_half(addr);
+			log_memory_read(addr, last_pc);
 		} break;
 
 		case Opcode::LW: {
 			uint32_t addr = regs[instr.rs1()] + instr.I_imm();
 			trap_check_addr_alignment<4, true>(addr);
 			regs[instr.rd()] = mem->load_word(addr);
+			log_memory_read(addr, last_pc);
 		} break;
 
 		case Opcode::LBU: {
 			uint32_t addr = regs[instr.rs1()] + instr.I_imm();
 			regs[instr.rd()] = mem->load_ubyte(addr);
+			log_memory_read(addr, last_pc);
 		} break;
 
 		case Opcode::LHU: {
 			uint32_t addr = regs[instr.rs1()] + instr.I_imm();
 			trap_check_addr_alignment<2, true>(addr);
 			regs[instr.rd()] = mem->load_uhalf(addr);
+			log_memory_read(addr, last_pc);
 		} break;
 
 		case Opcode::BEQ:
+			#ifdef trace_parameter
+			last_branch_offset = instr.B_imm();
+			last_branch_outcome = BranchOutcome::NOT_TAKEN;
+			#endif
 			if (regs[instr.rs1()] == regs[instr.rs2()]) {
 				pc = last_pc + instr.B_imm();
 				trap_check_pc_alignment();
+				#ifdef trace_parameter
+				last_parameter = pc;
+				last_branch_outcome = BranchOutcome::TAKEN;
+				#endif
 			}
 			break;
 
 		case Opcode::BNE:
+			#ifdef trace_parameter
+			last_branch_offset = instr.B_imm();
+			last_branch_outcome = BranchOutcome::NOT_TAKEN;
+			#endif
 			if (regs[instr.rs1()] != regs[instr.rs2()]) {
 				pc = last_pc + instr.B_imm();
 				trap_check_pc_alignment();
+				#ifdef trace_parameter
+				last_parameter = pc;
+				last_branch_outcome = BranchOutcome::TAKEN;
+				#endif
 			}
 			break;
 
 		case Opcode::BLT:
+			#ifdef trace_parameter
+			last_branch_offset = instr.B_imm();
+			last_branch_outcome = BranchOutcome::NOT_TAKEN;
+			#endif
 			if (regs[instr.rs1()] < regs[instr.rs2()]) {
 				pc = last_pc + instr.B_imm();
 				trap_check_pc_alignment();
+				#ifdef trace_parameter
+				last_parameter = pc;
+				last_branch_outcome = BranchOutcome::TAKEN;
+				#endif
 			}
 			break;
 
 		case Opcode::BGE:
+			#ifdef trace_parameter
+			last_branch_offset = instr.B_imm();
+			last_branch_outcome = BranchOutcome::NOT_TAKEN;
+			#endif
 			if (regs[instr.rs1()] >= regs[instr.rs2()]) {
 				pc = last_pc + instr.B_imm();
 				trap_check_pc_alignment();
+				#ifdef trace_parameter
+				last_parameter = pc;
+				last_branch_outcome = BranchOutcome::TAKEN;
+				#endif
 			}
 			break;
 
 		case Opcode::BLTU:
+			#ifdef trace_parameter
+			last_branch_offset = instr.B_imm();
+			last_branch_outcome = BranchOutcome::NOT_TAKEN;
+			#endif
 			if ((uint32_t)regs[instr.rs1()] < (uint32_t)regs[instr.rs2()]) {
 				pc = last_pc + instr.B_imm();
 				trap_check_pc_alignment();
+				#ifdef trace_parameter
+				last_parameter = pc;
+				last_branch_outcome = BranchOutcome::TAKEN;
+				#endif
 			}
 			break;
 
 		case Opcode::BGEU:
+			#ifdef trace_parameter
+			last_branch_offset = instr.B_imm();
+			last_branch_outcome = BranchOutcome::NOT_TAKEN;
+			#endif
 			if ((uint32_t)regs[instr.rs1()] >= (uint32_t)regs[instr.rs2()]) {
 				pc = last_pc + instr.B_imm();
 				trap_check_pc_alignment();
+				#ifdef trace_parameter
+				last_parameter = pc;
+				last_branch_outcome = BranchOutcome::TAKEN;
+				#endif
 			}
 			break;
 
@@ -631,6 +796,7 @@ void ISS::exec_step() {
 			uint32_t addr = regs[instr.rs1()] + instr.I_imm();
 			trap_check_addr_alignment<4, true>(addr);
 			fp_regs.write(RD, float32_t{(uint32_t)mem->load_word(addr)});
+			log_memory_read(addr, last_pc);
 		} break;
 
 		case Opcode::FSW: {
@@ -638,6 +804,7 @@ void ISS::exec_step() {
 			uint32_t addr = regs[instr.rs1()] + instr.S_imm();
 			trap_check_addr_alignment<4, false>(addr);
             mem->store_word(addr, fp_regs.u32(RS2));
+			log_memory_store(addr, last_pc);
 		} break;
 
 		case Opcode::FADD_S: {
@@ -1164,19 +1331,70 @@ void ISS::exec_step() {
             break;
 
         default:
+			printf("ERROR: unsupported instruction[" BYTE_TO_BINARY_PATTERN "] at address %x", 
+              BYTE_TO_BINARY(instr.opcode()),last_pc);
             throw std::runtime_error("unknown opcode");
 	}
+
+	//nothing below this point runs without tracing
+	if (!tracer.enabled()) {
+		return;
+	}
+
+	#ifdef trace_parameter_immediates
+	//instructions that did not set a parameter above may still carry an immediate (ADDI, ANDI, LUI, load/store offset, ...)
+	if(last_parameter == NO_PARAMETER){
+		last_parameter = decode_traced_immediate(op, instr);
+	}
+	#endif
+
+	//---------------------------------------------------------------------------------
+    //                     save instruction info of last execution
+    //---------------------------------------------------------------------------------
+	ExecutionInfo &step = tracer.step();
+	step.last_executed_instruction = op;
+	step.last_cycles = cycles_diff;
+	step.last_registers = {RS1, RS2, RD};
+	step.last_executed_pc = last_pc;
+	step.last_predecessor_pc = tracer.previous_step().last_executed_pc;
+	step.last_powermode = 0; //TODO
+	step.last_memory_read = 0;
+	step.last_memory_written = 0;
+	step.last_step_id = total_num_instr;
+	step.last_stack_pointer = regs[RegFile::sp];
+	step.last_frame_pointer = regs[RegFile::fp];
+	step.last_parameter = last_parameter;
+	step.last_branch_outcome = last_branch_outcome;
+	step.last_branch_offset = last_branch_offset;
+	step.last_peripheral_name = last_memory_peripheral;
+
+	step.last_memory_access_type = std::get<1>(last_memory_access);
+	if (std::get<1>(last_memory_access) == AccessType::STORE) {
+		step.last_memory_written = std::get<0>(last_memory_access);
+		if (step.last_memory_written == 0) {
+			printf("ERROR ZERO write\n\n\n");
+		}
+		#ifdef debug_dependencies
+		printf("WRITE %lx (%s)\n", step.last_memory_written, Opcode::mappingStr[op]);
+		#endif
+	} else if (std::get<1>(last_memory_access) == AccessType::LOAD) {
+		step.last_memory_read = std::get<0>(last_memory_access);
+		#ifdef debug_dependencies
+		printf("LOAD %lx, (%s)\n", step.last_memory_read, Opcode::mappingStr[op]);
+		#endif
+	}
+	last_memory_access = {0, AccessType::NONE};
+	last_memory_peripheral = nullptr;
+
+	tracer.end_step();
 }
 
-uint64_t ISS::_compute_and_get_current_cycles() {
+uint64_t ISS::get_current_cycles() {
 	assert(cycle_counter % cycle_time == sc_core::SC_ZERO_TIME);
 	assert(cycle_counter.value() % cycle_time.value() == 0);
 
-	uint64_t num_cycles = cycle_counter.value() / cycle_time.value();
-
-	return num_cycles;
+	return cycle_counter.value() / cycle_time.value();
 }
-
 
 bool ISS::is_invalid_csr_access(uint32_t csr_addr, bool is_write) {
     if (csr_addr == csr::FFLAGS_ADDR || csr_addr == csr::FRM_ADDR || csr_addr == csr::FCSR_ADDR) {
@@ -1226,11 +1444,11 @@ uint32_t ISS::get_csr_value(uint32_t addr) {
 		}
 
 		case MCYCLE_ADDR:
-			csrs.cycle.reg = _compute_and_get_current_cycles();
+			csrs.cycle.reg = get_current_cycles();
 			return csrs.cycle.words.low;
 
 		case MCYCLEH_ADDR:
-			csrs.cycle.reg = _compute_and_get_current_cycles();
+			csrs.cycle.reg = get_current_cycles();
 			return csrs.cycle.words.high;
 
 		case MINSTRET_ADDR:
@@ -1532,9 +1750,103 @@ void ISS::fp_setup_rm() {
 	softfloat_roundingMode = rm;
 }
 
+bool ISS::prompt_enable_isa(uint32_t ext_mask) {
+	if (!ask_before_trap)
+		return false;
+
+	const char *ext_name = isa_extension_name(ext_mask);
+	std::string reply;
+	static constexpr int kPromptTimeoutMs = 10000;
+	std::cout << "\x1b[31m[ERROR]\x1b[39m ISA extension " << ext_name
+	          << " is disabled. Enable for this session? [y/N] (timeout "
+	          << (kPromptTimeoutMs / 1000) << "s): " << std::flush;
+	pollfd prompt_fd {STDIN_FILENO, POLLIN, 0};
+	int poll_result = poll(&prompt_fd, 1, kPromptTimeoutMs);
+	if (poll_result <= 0) {
+		if (poll_result == 0)
+			std::cout << "\n\x1b[33m[WARN] Prompt timed out. ISA extension remains disabled.\x1b[39m" << std::endl;
+		return false;
+	}
+	if (!std::getline(std::cin, reply))
+		return false;
+	if (!reply.empty() && (reply[0] == 'y' || reply[0] == 'Y')) {
+		csrs.misa.reg |= ext_mask;
+		return true;
+	}
+	return false;
+}
+
+bool ISS::prompt_allow_misaligned_access(uint64_t addr, bool isLoad, unsigned alignment) {
+	if (always_trap_misaligned_access) {
+		//flags saver guarantees restore of std::cout state after scope exit (maybe also use at other prints?)
+		IosFlagsSaver ifs(std::cout);
+		std::cout << "\x1b[1;31m[ERROR]\x1b[22;39m Misaligned " << (isLoad ? "load" : "store/amo")
+		          << " access at 0x" << std::hex << addr << std::dec
+		          << " (alignment " << alignment << ")." << std::endl;
+		return false;
+	}
+	if (!ask_before_trap)
+		return false;
+
+	IosFlagsSaver ifs(std::cout);
+	std::string reply;
+	static constexpr int kPromptTimeoutMs = 10000;
+	std::cout << "\x1b[1;31m[ERROR]\x1b[22;39m Misaligned " << (isLoad ? "load" : "store/amo")
+	          << " access at 0x" << std::hex << addr << std::dec
+	          << " (alignment " << alignment << ").\n"
+	          << "Permit? \x1b[31m(This is very likely an error!)\x1b[39m [y] once, [a] always allow, [t] always trap, [N] trap (timeout "
+	          << (kPromptTimeoutMs / 1000) << "s): \x1b[0m" << std::flush;
+	
+	pollfd prompt_fd {STDIN_FILENO, POLLIN, 0};
+	int poll_result = poll(&prompt_fd, 1, kPromptTimeoutMs);
+	if (poll_result <= 0) {
+		if (poll_result == 0)
+			std::cout << "\n\x1b[33m[WARN] Prompt timed out. Misaligned access not permitted." << std::endl;
+		return false;
+	}
+	if (!std::getline(std::cin, reply))
+		return false;
+	if (!reply.empty()) {
+		char c = reply[0];
+		if (c == 'y' || c == 'Y')
+			return true;
+		if (c == 'a' || c == 'A') {
+			allow_misaligned_access = true;
+			return true;
+		}
+		if (c == 't' || c == 'T') {
+			always_trap_misaligned_access = true;
+			return false;
+		}
+	}
+	return false;
+}
+
 void ISS::fp_require_not_off() {
-	if (csrs.mstatus.fields.fs == FS_OFF)
+	if (csrs.mstatus.fields.fs == FS_OFF){
+		if (!ask_before_trap)
+			RAISE_ILLEGAL_INSTRUCTION();
+		// in case FS is off, ask the user if they want to ignore the error for this session and turn FS on
+		std::string reply;
+		static constexpr int kPromptTimeoutMs = 10000;
+		std::cout << "\x1b[31m[ERROR]\x1b[39m Floating-point unit (FS) is off. Enable FP for this session? [y/N] (timeout "
+		          << (kPromptTimeoutMs / 1000) << "s): " << std::flush;
+		pollfd prompt_fd {STDIN_FILENO, POLLIN, 0};
+		int poll_result = poll(&prompt_fd, 1, kPromptTimeoutMs);
+		if (poll_result <= 0) {
+			if (poll_result == 0)
+				std::cout << "\n\x1b[33m[WARN] Prompt timed out. FP remains disabled.\x1b[39m" << std::endl;
+			RAISE_ILLEGAL_INSTRUCTION();
+		}
+		if (!std::getline(std::cin, reply))
+			RAISE_ILLEGAL_INSTRUCTION();
+		if (!reply.empty() && (reply[0] == 'y' || reply[0] == 'Y')) {
+			// enable FP in INITIAL state
+			csrs.mstatus.fields.fs = FS_INITIAL;
+			return;
+		}
 		RAISE_ILLEGAL_INSTRUCTION();
+	}
 }
 
 void ISS::return_from_trap_handler(PrivilegeLevel return_mode) {
@@ -1638,7 +1950,7 @@ PrivilegeLevel ISS::prepare_trap(SimulationTrap &e) {
 	if (prv == MachineMode || !(exc_bit & csrs.medeleg.reg)) {
 		csrs.mcause.fields.interrupt = 0;
 		csrs.mcause.fields.exception_code = e.reason;
-		csrs.mtval.reg = boost::lexical_cast<uint32_t>(e.mtval);
+		csrs.mtval.reg = checked_cast<uint32_t>(e.mtval);
 		return MachineMode;
 	}
 
@@ -1646,14 +1958,14 @@ PrivilegeLevel ISS::prepare_trap(SimulationTrap &e) {
 	if (prv == SupervisorMode || !(exc_bit & csrs.sedeleg.reg)) {
 		csrs.scause.fields.interrupt = 0;
 		csrs.scause.fields.exception_code = e.reason;
-		csrs.stval.reg = boost::lexical_cast<uint32_t>(e.mtval);
+		csrs.stval.reg = checked_cast<uint32_t>(e.mtval);
 		return SupervisorMode;
 	}
 
 	assert(prv == UserMode && (exc_bit & csrs.medeleg.reg) && (exc_bit & csrs.sedeleg.reg));
 	csrs.ucause.fields.interrupt = 0;
 	csrs.ucause.fields.exception_code = e.reason;
-	csrs.utval.reg = boost::lexical_cast<uint32_t>(e.mtval);
+	csrs.utval.reg = checked_cast<uint32_t>(e.mtval);
 	return UserMode;
 }
 
@@ -1713,6 +2025,13 @@ PendingInterrupts ISS::compute_pending_interrupts() {
 
 	if (!pending)
 		return {NoneMode, 0};
+
+	if (trace)
+	{
+		printf("[vp::iss] compute pending interrupts, pending=%d, mie=%d, mip=%d\n",
+		       pending, csrs.mie.reg, csrs.mip.reg);
+	}
+	
 
 	auto m_pending = pending & ~csrs.mideleg.reg;
 	if (m_pending && (prv < MachineMode || (prv == MachineMode && csrs.mstatus.fields.mie))) {
@@ -1829,6 +2148,26 @@ void ISS::performance_and_sync_update(Opcode::Mapping executed_op) {
 	}
 }
 
+/**
+ * Drop the step of an instruction that raised a trap.
+ *
+ * `exec_step` opens a step and throws out of the middle of it, so it never fills the ring
+ * buffer slot and never moves on to the next one. The slot still holds the instruction from
+ * `trace_depth` steps ago, whose window `begin_step` has already inserted, so the next
+ * instruction would insert that same window a second time: a program that trapped ten times
+ * reported one tree root at weight 19 for ten executions of it.
+ *
+ * Marking the slot as unwritten is enough. The next instruction fills it as usual, and the
+ * trapping instruction stays out of the trace, which is what it has always done.
+ */
+void ISS::discard_trapped_step() {
+	if (tracer.enabled()) {
+		tracer.step().last_executed_instruction = Opcode::UNDEF;
+	}
+	last_memory_access = {0, AccessType::NONE};
+	last_memory_peripheral = nullptr;
+}
+
 void ISS::run_step() {
 	assert(regs.read(0) == 0);
 
@@ -1845,12 +2184,18 @@ void ISS::run_step() {
 
 		auto x = compute_pending_interrupts();
 		if (x.target_mode != NoneMode) {
+			if (trace)
+			{
+				printf("target_mode != NoneMode, pending=%d\n", x.pending);
+			}
 			prepare_interrupt(x);
 			switch_to_trap_handler(x.target_mode);
 		}
 	} catch (SimulationTrap &e) {
 		if (trace)
 			std::cout << "take trap " << e.reason << ", mtval=" << e.mtval << std::endl;
+		//the throw left exec_step in the middle of a step, so close that step here
+		discard_trapped_step();
 		auto target_mode = prepare_trap(e);
 		switch_to_trap_handler(target_mode);
 	}
@@ -1880,11 +2225,20 @@ void ISS::run() {
 	quantum_keeper.sync();
 }
 
-void ISS::show() {
-	boost::io::ios_flags_saver ifs(std::cout);
-	std::cout << "=[ core : " << csrs.mhartid.reg << " ]===========================" << std::endl;
-	std::cout << "simulation time: " << sc_core::sc_time_stamp() << std::endl;
-	regs.show();
-	std::cout << "pc = " << std::hex << pc << std::endl;
-	std::cout << "num-instr = " << std::dec << csrs.instret.reg << std::endl;
+void ISS::show(bool registers) {
+	//the last windows are still in the ring buffer and have to reach their trees first
+	tracer.flush();
+
+	if (registers) {
+		IosFlagsSaver ifs(std::cout);
+		std::cout << "=[ core : " << csrs.mhartid.reg << " ]===========================" << std::endl;
+		std::cout << "simulation time: " << sc_core::sc_time_stamp() << std::endl;
+		regs.show();
+		std::cout << "pc = " << std::hex << pc << std::endl;
+		std::cout << "num-instr = " << std::dec << csrs.instret.reg << std::endl;
+		std::cout << "==========================\n==========================\n";
+	}
+
+	tracer.report(csrs.instret.reg, total_num_instr, get_current_cycles(),
+	              &memory_access_map);
 }

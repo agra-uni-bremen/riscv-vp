@@ -158,7 +158,8 @@ struct IntegerView {
 
 template <typename T, unsigned RowSize = 1>
 struct ArrayView {
-	static_assert(std::is_integral<T>::value || std::is_pod<T>::value, "integer or POD type required");
+	static_assert(std::is_integral_v<T> || (std::is_standard_layout_v<T> && std::is_trivial_v<T>),
+	              "integer or POD type required");
 
 	RegisterRange &regs;
 	T *ptr;
@@ -194,11 +195,13 @@ struct ArrayView {
 	const T *begin() const {
 		return &ptr[0];
 	}
+	//one past the last element, so a range for reaches every entry. Returning the last element
+	//meant `for (auto &x : interrupt_priorities)` in the fe310 plic never clamped the last one.
 	T *end() {
-		return &ptr[size - 1];
+		return &ptr[size];
 	}
 	const T *end() const {
-		return &ptr[size - 1];
+		return &ptr[size];
 	}
 };
 

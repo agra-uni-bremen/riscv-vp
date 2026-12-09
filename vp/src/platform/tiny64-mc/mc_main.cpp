@@ -6,13 +6,12 @@
 #include "iss.h"
 #include "mem.h"
 #include "memory.h"
-#include "syscall.h"
+#include "syscall_handler.h"
 #include "platform/common/options.h"
 
 #include "gdb-mc/gdb_server.h"
 #include "gdb-mc/gdb_runner.h"
 
-#include <boost/io/ios_state.hpp>
 #include <boost/program_options.hpp>
 #include <iomanip>
 #include <iostream>
@@ -37,14 +36,10 @@ public:
 	bool use_E_base_isa = false;
 
 	TinyOptions(void) {
-		// clang-format off
-		add_options()
-			("quiet", po::bool_switch(&quiet), "do not output register values on exit")
-			("memory-start", po::value<unsigned int>(&mem_start_addr), "set memory start address")
-			("memory-size", po::value<unsigned int>(&mem_size), "set memory size")
-			("use-E-base-isa", po::bool_switch(&use_E_base_isa), "use the E instead of the I integer base ISA");
-        	// clang-format on
-        }
+		add_quiet_option(quiet);
+		add_memory_options(mem_start_addr, mem_size);
+		add_use_e_base_isa_option(use_E_base_isa);
+	}
 
 	void parse(int argc, char **argv) override {
 		Options::parse(argc, argv);
@@ -61,12 +56,9 @@ int sc_main(int argc, char **argv) {
 	tlm::tlm_global_quantum::instance().set(sc_core::sc_time(opt.tlm_global_quantum, sc_core::SC_NS));
 
 	ISS core0(0);
-	MMU mmu0(core0);
 	ISS core1(1);
-	MMU mmu1(core1);
-
-	CombinedMemoryInterface core0_mem_if("MemoryInterface0", core0, mmu0);
-	CombinedMemoryInterface core1_mem_if("MemoryInterface1", core1, mmu1);
+	CombinedMemoryInterface core0_mem_if("MemoryInterface0", core0);
+	CombinedMemoryInterface core1_mem_if("MemoryInterface1", core1);
 
 	SimpleMemory mem("SimpleMemory", opt.mem_size);
 	ELFLoader loader(opt.input_program.c_str());
@@ -97,6 +89,13 @@ int sc_main(int argc, char **argv) {
 		core0.sys = &sys;
 		core1.sys = &sys;
 	}
+	core0.error_on_zero_traphandler = opt.error_on_zero_traphandler;
+	core1.error_on_zero_traphandler = opt.error_on_zero_traphandler;
+	//each core gets its own hart id so their exported files do not collide
+	core0.tracer.configure(opt.trace_config(0));
+	core1.tracer.configure(opt.trace_config(1));
+	core0.ask_before_trap = opt.ask_before_trap;
+	core1.ask_before_trap = opt.ask_before_trap;
 
 	// connect TLM sockets
 	core0_mem_if.isock.bind(bus.tsocks[0]);
@@ -131,10 +130,8 @@ int sc_main(int argc, char **argv) {
 		 sc_core::sc_report_handler::set_verbosity_level(sc_core::SC_NONE);
 
 	sc_core::sc_start();
-	if (!opt.quiet) {
-		core0.show();
-		core1.show();
-	}
+	core0.show(!opt.quiet);
+	core1.show(!opt.quiet);
 
 	return 0;
 }
