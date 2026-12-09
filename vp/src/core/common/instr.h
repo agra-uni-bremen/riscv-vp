@@ -451,11 +451,11 @@ enum class MemoryRegion {
 };
 inline MemoryRegion operator|(MemoryRegion a, MemoryRegion b)
 {
-    return static_cast<MemoryRegion>(static_cast<uint>(a) | static_cast<uint>(b));
+    return static_cast<MemoryRegion>(static_cast<unsigned>(a) | static_cast<unsigned>(b));
 }
 inline MemoryRegion operator&(MemoryRegion a, MemoryRegion b)
 {
-    return static_cast<MemoryRegion>(static_cast<uint>(a) & static_cast<uint>(b));
+    return static_cast<MemoryRegion>(static_cast<unsigned>(a) & static_cast<unsigned>(b));
 }
 
 extern std::array<const char*, NUMBER_OF_INSTRUCTIONS> mappingStr;

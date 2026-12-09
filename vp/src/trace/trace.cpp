@@ -497,7 +497,7 @@ namespace {
 	}
 
 	//! Colour of a node in the dot export: hue by depth, full saturation and value.
-	float dot_hue(uint depth){
+	float dot_hue(unsigned depth){
 		return (float)depth/(float)trace_depth;
 	}
 }
@@ -730,7 +730,7 @@ void InstructionNode::tree_to_dot(uint64_t total_instructions, float branch_thre
 }
 
 std::stringstream InstructionNode::to_dot(const char* tree_op_name, const char* parent_name,
-							uint depth, uint id, uint64_t parent_hash, 
+							unsigned depth, unsigned id, uint64_t parent_hash, 
 							std::stringstream& dot_stream,  std::stringstream& connections_stream,
 							uint64_t tree_weight, uint64_t total_instructions, 
 							bool reduce_graph_output, float branch_omission_threshold){
@@ -819,7 +819,7 @@ std::stringstream InstructionNode::to_dot(const char* tree_op_name, const char* 
 		connections_stream << "]" << std::endl;
 	}
 
-	uint child_index = 0;
+	unsigned child_index = 0;
 	for (const Child& child : children) {
 		child.node->to_dot(tree_op_name, name.str().c_str(), 
 					depth + 1, child_index, subtree_hash, 
@@ -1233,7 +1233,7 @@ std::vector<Path> InstructionNode::force_path_extension(const Path p, std::funct
 	return extended_sequences;
 }
 
-std::vector<PathNode> InstructionNode::path_to_path_nodes(Path path, uint depth){
+std::vector<PathNode> InstructionNode::path_to_path_nodes(Path path, unsigned depth){
 	std::vector<PathNode> nodes; 
 
 	std::set<int8_t> indices_anti;

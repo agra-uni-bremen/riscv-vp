@@ -730,7 +730,7 @@ class InstructionNode{
 		void tree_to_dot(uint64_t total_instructions, float branch_threshold);
 
 		std::stringstream to_dot(const char* tree_op_name, const char* parent_name,
-									uint depth, uint id, uint64_t parent_hash, 
+									unsigned depth, unsigned id, uint64_t parent_hash, 
 									std::stringstream& dot_stream,  std::stringstream& connections_stream,
 									uint64_t tree_weight, uint64_t total_instructions, 
 									bool reduce_graph_output, float branch_omission_threshold);
@@ -748,7 +748,7 @@ class InstructionNode{
 		//expects an existing path
 		std::vector<Path> force_path_extension(Path p, std::function <float(ScoreParams)> score_function);
 
-		std::vector<PathNode> path_to_path_nodes(Path path, uint depth);
+		std::vector<PathNode> path_to_path_nodes(Path path, unsigned depth);
 
 		//find a point in an existing sequence with the highest ratio between children taken (not necessarily branch instructions!) in the original sequence 
 		// and another possible child not taken, which would lead to a different sequence 
