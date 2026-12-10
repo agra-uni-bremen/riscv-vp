@@ -4725,48 +4725,55 @@ bool ISS::cap_inbounds(Capability cs) {
 
 SetBound_Ret ISS::set_bounds(Capability cs, uint32_t len, SetBound_flag choice) {
 	SetBound_Ret final;
-	bool top_modify = false;
-	uint8_t Et, E;
+	uint8_t E;
 	uint32_t new_b = cs.addr;
 	uint32_t new_t = (cs.addr + len);
 	
-	//First find suitable E
+	//First find suitable E: E = idxMSNZ(len) - (MW - 2) for len >= 2^(MW-1), else 0, as in Sail
+	//setCapBounds / cheri-compressed-cap compute_e. An overflow of the rounded length is handled
+	//after rounding (incE below), not guessed beforehand: the old guess (E+1 whenever the top five
+	//bits of len were all ones) widened exactly representable bounds and missed real overflows,
+	//leaving the encoded top below the requested top (VP bug #29).
 	if ((len >> CAP_B_TOP) == 0x0)
-		Et = 0;
+		E = 0;
 	else 
-		Et = ADDR_BITS - (__builtin_clz(len >> CAP_B_TOP));
-
-	
-	if ( (Et < 25) && (ADDR_BITS - (__builtin_clz(len)) - REG_FIELD_LEN >= 0) && \
-	(len >> (ADDR_BITS - (__builtin_clz(len)) - REG_FIELD_LEN)) == ((0b1 << REG_FIELD_LEN) - 1) )
-		E = Et + 1;
-	else E = Et;
+		E = ADDR_BITS - (__builtin_clz(len >> CAP_B_TOP));
 
 	//Find suitable mask to get a representable base
 	if (E > 0) {
+		//Internal exponent: B and T keep bits [E+7:E+2] (6 bits; T stores the low 4). Sail setCapBounds,
+		//cheri-compressed-cap compute_ebt: round base down and the 33-bit top up at 2^(E+2).
+		const uint8_t W = CAP_B_TOP - CAP_B_BOT + 1;
+		const uint32_t W_MASK = (static_cast<uint32_t>(1) << W) - 1;
+		uint64_t req_t = static_cast<uint64_t>(cs.addr) + len;
+		uint64_t mask_lo = (static_cast<uint64_t>(1) << (E + CAP_B_BOT)) - 1;
+		bool lost_b = (cs.addr & mask_lo) != 0;
+		bool lost_t = (req_t & mask_lo) != 0;
+		uint32_t b_ie = static_cast<uint32_t>(cs.addr >> (E + CAP_B_BOT)) & W_MASK;
+		uint32_t t_ie = static_cast<uint32_t>(req_t >> (E + CAP_B_BOT)) & W_MASK;
+		if (lost_t) t_ie = (t_ie + 1) & W_MASK;
+		//Has the rounded length overflowed (len_ie[W-1])? Then one more exponent, round again.
+		if ((((t_ie - b_ie) & W_MASK) >> (W - 1)) & 1) {
+			lost_b = lost_b || (b_ie & 1);
+			lost_t = lost_t || (t_ie & 1);
+			E = E + 1;
+			b_ie = static_cast<uint32_t>(cs.addr >> (E + CAP_B_BOT)) & W_MASK;
+			t_ie = static_cast<uint32_t>(req_t >> (E + CAP_B_BOT)) & W_MASK;
+			if (lost_t) t_ie = (t_ie + 1) & W_MASK;
+		}
 		final.baseMask = (static_cast<uint32_t>(~0) << (E + CAP_B_BOT));
 		new_b = cs.addr & (final.baseMask);
-		if (BIT_RANGE(new_t, (E+CAP_BE_TOP), CAP_BE_BOT) > 0) {
-			top_modify = true;
-			new_t = (new_t + (1 << (E+CAP_B_BOT))) & (final.baseMask);
-		}
-		//else new_t = new_t & (final.baseMask); //not needed as lower part already 0
+		uint64_t rounded_t = ((req_t >> (E + CAP_B_BOT)) + (lost_t ? 1 : 0)) << (E + CAP_B_BOT);
+		final.exact = !lost_b && !lost_t;
+		final.newlen = static_cast<uint32_t>(rounded_t - new_b);
 
-		if ((new_b == cs.addr) && (!top_modify)) {
-			final.exact = true;
-			final.newlen = len;
-		}
-		else {
-			final.exact = false;
-			final.newlen = (new_t - new_b);
-		}
 		//Reset new base, top and exponent
 		final.cd.caps = cs.caps & REPLACEMENT_MASK(CAP_BE_BOT, (CAP_T_TOP + 1));
 		final.cd.caps |= ( (0b1 << CAP_IE) | (BIT_SINGLE_P1(E, (REG_FIELD_LEN-1)) << CAP_L7) | \
 						 (BIT_SLICE(E, ((CAP_B_BOT<<1) - 1), CAP_B_BOT) << CAP_TE_BOT) | \
 						 (BIT_SLICE(E, CAP_BE_TOP, CAP_BE_BOT) << CAP_BE_BOT) | \
-						 (BIT_SLICE(new_b, (E+CAP_B_TOP), (E+CAP_B_BOT)) << CAP_B_BOT) | \
-						 (BIT_SLICE(new_t, (E+CAP_B_TOP-2), (E+CAP_B_BOT)) << CAP_T_BOT) );
+						 (b_ie << CAP_B_BOT) | \
+						 ((t_ie & (W_MASK >> CAP_B_BOT)) << CAP_T_BOT) );
 	}
 	else {
 		final.baseMask = static_cast<uint32_t>(~0);
