@@ -18,9 +18,12 @@ Most tasks only touch a handful of files.
 - `vp/src/trace`: execution sequence trees. `trace.h`/`trace.cpp` hold the node type that builds
   them, `tracer.h` the per core recorder the ISS drives, and `export_*.cpp` the outputs including
   the JITR JSON. `score.h` is the interface a `--scoring-library` plugin compiles against.
-- `vp/src/platform`: the platforms. Each main models a different target or board. `tiny32-vp`
-  is the most used one. `large32-vp` is tiny32 with memory at 0x80000000 (256 MB, up to 2 GB
-  with `--memory-size`); programs for it link with `-Wl,-Ttext-segment=0x80000000`.
+- `vp/src/platform`: the platforms. Each main models a different target or board. 
+  The tiny and large platforms map the CLINT at 0x02000000 and the syscall device at
+  0x02010000; each `*_main.cpp` defines its memory map in `bus.ports`. `platform/common`
+  holds the peripherals that several platforms share (UARTs, PLICs, bus, memory);
+  peripherals of one platform stay in its own directory, e.g. `basic` (timer, DMA, sensors,
+  display, ethernet). The CLINT is in `vp/src/core/common`.
 - `sw`: small example programs, including the programs of the trace tests.
 - `tests`: the checks, see Tests below. `scripts/vpbench.py` is the helper they share with
   `scripts/snapshot.py`, see Snapshots.
@@ -190,5 +193,4 @@ python3 scripts/snapshot.py --compare docs/snapshots/OLD.json docs/snapshots/NEW
 ```
 
 `--compare` prints the deltas.
-The default set runs embench workloads from `../embench-iot` (`--benchmarks DIR` points
-elsewhere); `--set sw` needs only this repository. `docs/snapshots/README.md` has the details.
+The default set runs embench workloads from `--benchmarks DIR` (defaults to `../embench-iot`); `--set sw` needs only this repository. `docs/snapshots/README.md` has the details.
